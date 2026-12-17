@@ -49,6 +49,8 @@ final class PipelineStampingTests: XCTestCase {
         analytics.track(name: "Direct Call") // an app calling analytics-swift directly is stamped too
         analytics.group(groupId: "g-1")
         analytics.alias(newId: "user-2")
+        // analytics-swift may re-check settings on foreground and hold events until then; wait for replay.
+        waitUntil { self.capture.events.count >= 8 }
 
         let events = capture.events
         let names = events.map(\.name)
@@ -128,6 +130,29 @@ final class PipelineStampingTests: XCTestCase {
         tracker.reset()
         second.track(name: "After", properties: [:], target: nil)
         XCTAssertEqual(capture.events.map(\.name), ["After"])
+    }
+
+    /// A marker still held when a second tracker replaces the plugin must not reach destinations, nor
+    /// rotate the new tracker's session.
+    func testAHeldMarkerOutlivingItsPluginIsDropped() {
+        let waiting = Waiter()
+        analytics.pauseEventProcessing(plugin: waiting)
+        waitUntil { self.analytics.find(pluginType: StartupQueue.self)?.running == false }
+        tracker.reset()
+        let second = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: self.analytics)))
+            config.store = InMemorySeqStore()
+        }
+        defer { second.close() }
+        second.track(name: "One", properties: [:], target: nil)
+        analytics.resumeEventProcessing(plugin: waiting)
+        waitUntil { self.capture.events.count >= 1 }
+        second.track(name: "Two", properties: [:], target: nil)
+
+        let events = capture.events
+        XCTAssertEqual(events.map(\.name), ["One", "Two"])
+        XCTAssertEqual(events.map(\.seq), [1, 2], "the other tracker's reset did not rotate this session")
+        XCTAssertEqual(events[0].sessionId, events[1].sessionId)
     }
 
     private func post(_ name: Notification.Name) {

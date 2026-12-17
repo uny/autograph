@@ -89,6 +89,8 @@ final class AutographStampPlugin: Plugin {
     let type: PluginType = .before
     weak var analytics: Analytics?
 
+    static let rotationPrefix = "autograph-session-rotation-"
+
     private let stamper: SegmentStamper
     private let lock = NSLock()
     private var pendingRotations = Set<String>()
@@ -113,7 +115,7 @@ final class AutographStampPlugin: Plugin {
             _ = stamper.rotateSession()
             return
         }
-        let token = "autograph-session-rotation-" + UUID().uuidString
+        let token = Self.rotationPrefix + UUID().uuidString
         lock.lock()
         pendingRotations.insert(token)
         lock.unlock()
@@ -125,8 +127,11 @@ final class AutographStampPlugin: Plugin {
 
     func execute<T: RawEvent>(event: T?) -> T? {
         guard var event else { return nil }
-        if let id = event.messageId, consumeRotation(id) {
-            _ = stamper.rotateSession()
+        if let id = event.messageId, id.hasPrefix(Self.rotationPrefix) {
+            // Every stamping plugin drops a marker; only the one that sent it rotates. A marker held in the
+            // startup queue can outlive its plugin (a later connect replaced it), and the replacement must
+            // neither deliver it nor rotate its own tracker's session for another tracker's reset.
+            if consumeRotation(id) { _ = stamper.rotateSession() }
             return nil
         }
         var context = event.context?.dictionaryValue ?? [:]
