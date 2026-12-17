@@ -93,7 +93,8 @@ final class AutographStampPlugin: Plugin {
 
     private let stamper: SegmentStamper
     private let lock = NSLock()
-    private var pendingRotations = Set<String>()
+    /// Markers this plugin sent and has not seen yet, with the epoch millis of their `reset()`.
+    private var pendingRotations: [String: Int64] = [:]
 
     init(stamper: SegmentStamper) {
         self.stamper = stamper
@@ -103,9 +104,14 @@ final class AutographStampPlugin: Plugin {
     /// through `process(event:)`, which queues it behind held events while analytics-swift is not yet
     /// running, and this plugin consumes it (it reaches no destination) and rotates there.
     ///
-    /// Limits: a `.before` plugin the app added earlier sees the marker and could drop it, and the
-    /// startup queue keeps at most 1000 events, dropping the oldest, so more than that held after a
-    /// reset loses the rotation.
+    /// A `.before` plugin the app added earlier sees the marker and may drop it (a tracking-plan
+    /// allowlist, say), and the startup queue drops its oldest events past 1000. A lost marker must not
+    /// lose the rotation, so there are two fallbacks:
+    /// - while analytics-swift is running, `process(event:)` is synchronous: a marker still pending when
+    ///   it returns was dropped, and the session rotates right there;
+    /// - while events are held, the first event fired in a later millisecond than the reset proves the
+    ///   marker should already have arrived (the queue is FIFO), so the session rotates before that
+    ///   event is stamped. Events fired in the reset's own millisecond keep the old session.
     func requestSessionRotation(through analytics: Analytics) {
         let installed = analytics.findAll(pluginType: AutographStampPlugin.self)?.contains { $0 === self } ?? false
         guard analytics.enabled, installed else {
@@ -116,13 +122,19 @@ final class AutographStampPlugin: Plugin {
             return
         }
         let token = Self.rotationPrefix + UUID().uuidString
+        let now = Date()
+        let resetMillis = EnvelopeStamp.epochMillis(EnvelopeStamp.iso8601(now)) ?? Int64(now.timeIntervalSince1970 * 1000)
         lock.lock()
-        pendingRotations.insert(token)
+        pendingRotations[token] = resetMillis
         lock.unlock()
         var marker = TrackEvent(event: "Autograph Session Rotation", properties: nil)
         marker.messageId = token
-        marker.timestamp = EnvelopeStamp.iso8601(Date())
+        marker.timestamp = EnvelopeStamp.iso8601(now)
+        let synchronous = analytics.find(pluginType: StartupQueue.self)?.running ?? true
         analytics.process(event: marker)
+        if synchronous, consumeRotation(token) {
+            _ = stamper.rotateSession()
+        }
     }
 
     func execute<T: RawEvent>(event: T?) -> T? {
@@ -141,6 +153,7 @@ final class AutographStampPlugin: Plugin {
 
         let stamp: SegmentStamp?
         if let millis = EnvelopeStamp.epochMillis(event.timestamp) {
+            if consumeRotations(resetBefore: millis) { _ = stamper.rotateSession() }
             stamp = stamper.stamp(eventTimestampMillis: millis)
         } else {
             stamp = stamper.stampNow()
@@ -159,6 +172,15 @@ final class AutographStampPlugin: Plugin {
     private func consumeRotation(_ id: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return pendingRotations.remove(id) != nil
+        return pendingRotations.removeValue(forKey: id) != nil
+    }
+
+    /// Removes the pending markers whose reset came strictly before `millis`; true if there were any.
+    private func consumeRotations(resetBefore millis: Int64) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        let overdue = pendingRotations.filter { $0.value < millis }.keys
+        overdue.forEach { pendingRotations.removeValue(forKey: $0) }
+        return !overdue.isEmpty
     }
 }

@@ -75,7 +75,8 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
     accepted**, including those its startup queue holds while settings load (on every return from the
     background, too): a marker event goes through the timeline, and the plugin rotates the session
     when the marker reaches it. The marker reaches no destination, but a `.before` plugin the app added
-    before the tracker sees it.
+    before the tracker sees it. If that plugin drops it, the session still rotates: at once while
+    analytics-swift is running, and otherwise before the first event fired in a later millisecond.
   - **One stamping plugin per `Analytics`**: building a second tracker over the same `Analytics`
     replaces the first one's plugin.
   - **An event a transform drops (`Transport.intercept`) no longer leaves a gap in `seq`** on iOS,

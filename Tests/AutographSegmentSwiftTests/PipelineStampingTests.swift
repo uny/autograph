@@ -155,6 +155,45 @@ final class PipelineStampingTests: XCTestCase {
         XCTAssertEqual(events[0].sessionId, events[1].sessionId)
     }
 
+    /// An app plugin added before the tracker that drops unknown events (a tracking-plan allowlist) also
+    /// drops the rotation marker. The session must rotate anyway, running and while events are held.
+    func testResetSurvivesAnEarlierPluginDroppingTheMarker() {
+        let configuration = Configuration(writeKey: "autograph-test-\(UUID().uuidString)")
+            .autoAddSegmentDestination(false)
+            .trackApplicationLifecycleEvents(false)
+        let filtered = Analytics(configuration: configuration)
+        filtered.add(plugin: Allowlist(allowed: ["A", "B", "C", "D"]))
+        let seen = CapturePlugin()
+        filtered.add(plugin: seen)
+        let filteredTracker = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: filtered)))
+            config.store = InMemorySeqStore()
+        }
+        defer { filteredTracker.close() }
+        filtered.waitUntilStarted()
+
+        filteredTracker.track(name: "A", properties: [:], target: nil)
+        filteredTracker.reset()
+        filteredTracker.track(name: "B", properties: [:], target: nil)
+
+        let waiting = Waiter()
+        filtered.pauseEventProcessing(plugin: waiting)
+        waitUntil { filtered.find(pluginType: StartupQueue.self)?.running == false }
+        filteredTracker.track(name: "C", properties: [:], target: nil)
+        filteredTracker.reset()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.01)) // D lands in a later millisecond
+        filteredTracker.track(name: "D", properties: [:], target: nil)
+        filtered.resumeEventProcessing(plugin: waiting)
+        waitUntil { seen.events.count >= 4 }
+
+        let events = seen.events
+        XCTAssertEqual(events.map(\.name), ["A", "B", "C", "D"])
+        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId, "running: rotated although the marker was dropped")
+        XCTAssertEqual(events[1].sessionId, events[2].sessionId)
+        XCTAssertNotEqual(events[2].sessionId, events[3].sessionId, "held: rotated before the first later event")
+        XCTAssertEqual(events.map(\.seq), [1, 1, 2, 1])
+    }
+
     private func post(_ name: Notification.Name) {
         // The monitor observes with `object: UIApplication.shared`; posting from it reaches the observer
         // either way (an observer registered with a nil object receives every sender).
@@ -166,6 +205,17 @@ final class PipelineStampingTests: XCTestCase {
         while !condition() && Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
+    }
+}
+
+private final class Allowlist: Plugin {
+    let type: PluginType = .before
+    weak var analytics: Analytics?
+    let allowed: Set<String>
+    init(allowed: Set<String>) { self.allowed = allowed }
+    func execute<T: RawEvent>(event: T?) -> T? {
+        guard let track = event as? TrackEvent else { return event }
+        return allowed.contains(track.event) ? event : nil
     }
 }
 
