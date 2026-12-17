@@ -2,81 +2,166 @@ package dev.ynagai.autograph.segment
 
 import dev.ynagai.autograph.Autograph
 import dev.ynagai.autograph.InMemorySeqStore
+import dev.ynagai.autograph.RESERVED_METADATA_KEY
+import dev.ynagai.autograph.SeqStore
 import dev.ynagai.autograph.SequenceMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import kotlin.test.Test
+import kotlin.time.Clock
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class FakeSegmentBridge : SegmentBridge {
-    // `payloadJson` is recorded because the bridge's contract is that it is *JSON*: the transport
-    // takes the `Map` interface, and only a `JsonObject` stringifies to JSON. Dropping this
-    // parameter is what let a non-JSON payload ship unnoticed once already (#193 follow-up).
-    data class Call(val payloadJson: String, val messageId: String, val instrumentationJson: String)
+/**
+ * A bridge whose "pipeline" stamps every event it delivers, the way `AutographSegmentBridge`'s
+ * `.before` plugin does, and records what it emitted in order. [sdkEvent] stands in for an event the
+ * Segment SDK generates itself.
+ */
+private class FakePipelineBridge : SegmentBridge {
+    data class Emitted(val name: String, val payloadJson: String, val metadataJson: String, val stamp: SegmentStamp?)
 
-    val tracks = mutableListOf<Call>()
-    val screens = mutableListOf<Call>()
-    val identifies = mutableListOf<Call>()
+    lateinit var stamper: SegmentStamper
+    var connects = 0
+    var resets = 0
+    val emitted = mutableListOf<Emitted>()
 
-    override fun track(name: String, propertiesJson: String, messageId: String, instrumentationJson: String) {
-        tracks += Call(propertiesJson, messageId, instrumentationJson)
+    override fun connect(stamper: SegmentStamper) {
+        this.stamper = stamper
+        connects++
     }
 
-    override fun screen(name: String, propertiesJson: String, messageId: String, instrumentationJson: String) {
-        screens += Call(propertiesJson, messageId, instrumentationJson)
+    override fun track(name: String, propertiesJson: String, metadataJson: String) {
+        emitted += Emitted(name, propertiesJson, metadataJson, stamper.stamp(Clock.System.now().toEpochMilliseconds()))
     }
 
-    override fun identify(userId: String, traitsJson: String, messageId: String, instrumentationJson: String) {
-        identifies += Call(traitsJson, messageId, instrumentationJson)
+    override fun screen(name: String, propertiesJson: String, metadataJson: String) {
+        emitted += Emitted(name, propertiesJson, metadataJson, stamper.stamp(Clock.System.now().toEpochMilliseconds()))
+    }
+
+    override fun identify(userId: String, traitsJson: String) {
+        emitted += Emitted(userId, traitsJson, "", stamper.stamp(Clock.System.now().toEpochMilliseconds()))
+    }
+
+    fun sdkEvent(name: String) {
+        emitted += Emitted(name, "{}", "", stamper.stampNow())
     }
 
     override fun flush() {}
-    override fun reset() {}
+
+    override fun reset() {
+        resets++
+        stamper.rotateSession()
+    }
 }
+
+private class FailingStore(private val delegate: InMemorySeqStore = InMemorySeqStore()) : SeqStore by delegate {
+    var fail = false
+    override fun flush() {
+        if (fail) error("disk full")
+    }
+}
+
+private fun SegmentStamp?.field(key: String): JsonElement? =
+    this?.let { Json.parseToJsonElement(it.instrumentationJson).jsonObject[key] }
 
 class SegmentTransportIosTest {
 
+    private fun tracker(bridge: SegmentBridge, store: SeqStore = InMemorySeqStore()) = Autograph {
+        transport(SegmentTransport(bridge))
+        this.store = store
+        sequence = SequenceMode.PerSession
+        dispatcher = Dispatchers.Unconfined
+    }
+
+    /** #347: the SDK's own events take their `seq` from the same source as the tracker's — no collision, no gap. */
     @Test
-    fun identifyForwardsEnvelopeAndLeavesNoSequenceGap() {
-        val bridge = FakeSegmentBridge()
-        val tracker = Autograph {
-            transport(SegmentTransport(bridge))
-            store = InMemorySeqStore()
-            sequence = SequenceMode.PerSession
-            dispatcher = Dispatchers.Unconfined // stamp synchronously so assertions can read results
+    fun sdkGeneratedEventsShareTheTrackersSequence() {
+        val bridge = FakePipelineBridge()
+        tracker(bridge).apply {
+            track("A")
+            bridge.sdkEvent("Application Opened")
+            identify("user-1")
+            screen("Home")
         }
 
-        tracker.track("A")
-        tracker.identify("user-1")
-        tracker.track("B")
+        assertEquals(1, bridge.connects)
+        assertEquals(listOf(1L, 2L, 3L, 4L), bridge.emitted.map { it.stamp.field("seq")!!.jsonPrimitive.long })
+        val ids = bridge.emitted.map { it.stamp!!.eventId }
+        assertEquals(ids.size, ids.toSet().size, "every event gets its own event_id")
+        bridge.emitted.forEach {
+            assertEquals(it.stamp!!.eventId, it.stamp.field("event_id")!!.jsonPrimitive.content)
+        }
+    }
 
-        // identify carries the stamped envelope (event_id + instrumentation), like track/screen.
-        assertEquals(1, bridge.identifies.size)
-        val identify = bridge.identifies.single()
-        assertTrue(identify.messageId.isNotEmpty(), "iOS identify must carry the event_id as messageId")
-        assertTrue(
-            identify.instrumentationJson.contains("\"seq\":2"),
-            "identify must emit the sequence number it consumed (2), leaving no phantom gap: ${identify.instrumentationJson}",
-        )
+    @Test
+    fun theCoreHandsTheEventOverUnstampedAndForwardsMetadataSeparately() {
+        val bridge = FakePipelineBridge()
+        val metadata = JsonPrimitive("""{"kind":"impression","screen_view_id":"sv-1"}""")
+        tracker(bridge).apply {
+            track("Plain")
+            track("Seen", mapOf(RESERVED_METADATA_KEY to metadata, "item" to JsonPrimitive("a")))
+            screen("Home", mapOf(RESERVED_METADATA_KEY to metadata))
+        }
 
-        // The surrounding track events keep 1 and 3 — with identify emitting 2, the stream is contiguous.
-        assertTrue(bridge.tracks[0].instrumentationJson.contains("\"seq\":1"))
-        assertTrue(bridge.tracks[1].instrumentationJson.contains("\"seq\":3"))
+        val (plain, seen, home) = bridge.emitted
+        assertEquals("", plain.metadataJson)
+        assertEquals("""{"item":"a"}""", seen.payloadJson, "the reserved key never reaches the properties")
+        val seenMetadata = Json.parseToJsonElement(seen.metadataJson).jsonObject
+        assertEquals("impression", seenMetadata["kind"]!!.jsonPrimitive.content)
+        assertEquals("sv-1", seenMetadata["screen_view_id"]!!.jsonPrimitive.content)
+        assertTrue(home.metadataJson.contains("sv-1"))
+        assertNull(plain.stamp.field("kind"), "metadata is the bridge's to merge, not part of the stamp")
+    }
+
+    /** The core must not rotate the session itself: the bridge orders the rotation inside its pipeline. */
+    @Test
+    fun resetIsLeftToTheBridge() {
+        val bridge = FakePipelineBridge()
+        val tracker = tracker(bridge)
+        tracker.track("Before")
+        tracker.reset()
+        tracker.track("After")
+
+        assertEquals(1, bridge.resets)
+        val before = bridge.emitted[0].stamp
+        val after = bridge.emitted[1].stamp
+        assertTrue(before.field("session_id") != after.field("session_id"), "the bridge's rotation started a new session")
+        assertEquals(1L, after.field("seq")!!.jsonPrimitive.long)
+    }
+
+    /** An exception must not cross into the Swift plugin that called the stamper: it would end the process. */
+    @Test
+    fun aFailingStoreYieldsNoStampInsteadOfThrowing() {
+        val bridge = FakePipelineBridge()
+        val failing = FailingStore()
+        tracker(bridge, failing)
+        failing.fail = true
+
+        assertNull(bridge.stamper.stamp(Clock.System.now().toEpochMilliseconds()))
+        assertNull(bridge.stamper.stampNow())
+        failing.fail = false
+        assertNotNull(bridge.stamper.stampNow())
     }
 
     /**
      * The transport is called directly, with a plain map — the shape its `Map<String, JsonElement>`
-     * parameter now admits and a Swift caller of this public class produces. Going through
-     * [Autograph] instead would narrow the map before the transport ever saw it, which is exactly
-     * why the suite was blind to this: `Map.toString()` emits `{k="v"}`, not JSON, and the Swift
-     * adapter's `JSONSerialization` decode of that returns nil, dropping every property silently.
+     * parameter admits and a Swift caller of this public class produces. Going through [Autograph]
+     * instead would narrow the map before the transport ever saw it: `Map.toString()` emits `{k="v"}`,
+     * not JSON, and the Swift adapter's `JSONSerialization` decode of that returns nil, dropping every
+     * property silently (#193 follow-up).
      */
     @Test
     fun payloadsAreJsonEvenWhenTheCallerPassesAPlainMap() {
-        val bridge = FakeSegmentBridge()
+        val bridge = FakePipelineBridge()
         val transport = SegmentTransport(bridge)
+        tracker(bridge) // connects the bridge's stamper
         val properties = mapOf<String, JsonElement>("plan" to JsonPrimitive("pro"))
 
         transport.track("Upgraded", properties, null)
@@ -84,8 +169,6 @@ class SegmentTransportIosTest {
         transport.identify("user-1", properties, null)
 
         val expected = """{"plan":"pro"}"""
-        assertEquals(expected, bridge.tracks.single().payloadJson)
-        assertEquals(expected, bridge.screens.single().payloadJson)
-        assertEquals(expected, bridge.identifies.single().payloadJson)
+        assertEquals(listOf(expected, expected, expected), bridge.emitted.map { it.payloadJson })
     }
 }

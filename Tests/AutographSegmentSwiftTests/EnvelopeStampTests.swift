@@ -16,38 +16,43 @@ final class EnvelopeStampTests: XCTestCase {
         XCTAssertNil(EnvelopeStamp.decode(""))
     }
 
-    func testEnrichmentStampsMessageIdAndMergesInstrumentation() {
-        var event = TrackEvent(event: "Recipe Saved", properties: nil)
-        event.messageId = "segment-original-message-id"
-        event.context = try? JSON(["existing": "value"])
+    func testNoMetadataMeansNoEnrichment() {
+        XCTAssertNil(EnvelopeStamp.metadataEnrichments(""))
+        XCTAssertNil(EnvelopeStamp.metadataEnrichments("{}"))
+    }
 
-        let enrichment = EnvelopeStamp.enrichment(
-            messageId: "evt-123",
-            instrumentationJson: #"{"event_id":"evt-123","seq":7}"#
-        )
+    func testMetadataIsMergedIntoAStampedBlockWithoutTouchingTheEnvelope() {
+        var event = TrackEvent(event: "Seen", properties: nil)
+        event.messageId = "evt-1"
+        event.context = try? JSON(["existing": "value", "instrumentation": ["event_id": "evt-1", "seq": 7]])
 
+        let enrichment = EnvelopeStamp.metadataEnrichments(#"{"kind":"impression","seq":99}"#)!.first!
         let result = enrichment(event) as? TrackEvent
 
-        XCTAssertEqual(result?.messageId, "evt-123")
+        XCTAssertEqual(result?.messageId, "evt-1")
         let context = result?.context?.dictionaryValue
         XCTAssertEqual(context?["existing"] as? String, "value", "must not clobber existing context entries")
         let instrumentation = context?["instrumentation"] as? [String: Any]
-        XCTAssertEqual(instrumentation?["event_id"] as? String, "evt-123")
-        XCTAssertEqual(instrumentation?["seq"] as? Int, 7)
+        XCTAssertEqual(instrumentation?["kind"] as? String, "impression")
+        XCTAssertEqual(instrumentation?["seq"] as? Int, 7, "an envelope key is never overwritten")
     }
 
-    func testEnrichmentLeavesContextUntouchedWhenThereIsNoExistingContext() {
-        var event = TrackEvent(event: "Recipe Saved", properties: nil)
-        event.context = nil
+    func testMetadataNeverCreatesTheBlock() {
+        var event = TrackEvent(event: "Unstamped", properties: nil)
+        event.context = try? JSON(["existing": "value"])
 
-        let enrichment = EnvelopeStamp.enrichment(
-            messageId: "evt-456",
-            instrumentationJson: #"{"event_id":"evt-456","seq":1}"#
-        )
+        let result = EnvelopeStamp.metadataEnrichments(#"{"kind":"impression"}"#)!.first!(event) as? TrackEvent
 
-        let result = enrichment(event) as? TrackEvent
+        XCTAssertNil(result?.context?.dictionaryValue?["instrumentation"])
+    }
 
-        XCTAssertEqual(result?.messageId, "evt-456")
-        XCTAssertEqual(result?.context?.dictionaryValue?["instrumentation"] as? [String: Any] != nil, true)
+    func testEpochMillisReadsSegmentTimestamps() {
+        XCTAssertEqual(EnvelopeStamp.epochMillis("2026-12-17T01:02:03.456Z"), 1_797_469_323_456)
+        XCTAssertEqual(EnvelopeStamp.epochMillis("2026-12-17T01:02:03Z"), 1_797_469_323_000)
+        XCTAssertNil(EnvelopeStamp.epochMillis("not a date"))
+        XCTAssertNil(EnvelopeStamp.epochMillis(nil))
+        let now = Date()
+        let roundTrip = EnvelopeStamp.epochMillis(EnvelopeStamp.iso8601(now))!
+        XCTAssertEqual(Double(roundTrip), now.timeIntervalSince1970 * 1000, accuracy: 1)
     }
 }
