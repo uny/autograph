@@ -57,13 +57,14 @@ SPI is vendor-neutral.
 > `kind`, `impression` — and that object's top-level shape follow semver: no renames or type
 > changes without a major version bump. Their meaning is part of that contract too: `event_timestamp` is when the
 > event was fired — the `track`/`screen`/`identify` call for Autograph's events, and the vendor
-> SDK's own creation time for an event it generates itself (e.g. Segment's `Application Backgrounded`
-> on Android; iOS stamps only Autograph's own events) — not the later moment a transport's pipeline got
+> SDK's own creation time for an event it generates itself (e.g. Segment's `Application Backgrounded`)
+> — not the later moment a transport's pipeline got
 > round to stamping it. A third-party transport that stamps in its own pipeline meets this by passing
 > the event's creation time to `EnvelopeSource.stamp(eventTimestampMillis)`. One known exception: on
 > Android, an event fired before Segment has loaded its settings is held and replayed by Segment,
 > which re-times it, so for that cold-start window `event_timestamp` (like Segment's own
-> `timestamp`) is the replay time. The envelope is the part of Autograph that gets persisted into a
+> `timestamp`) is the replay time. analytics-swift keeps the original time across its replay, so iOS
+> has no such window. The envelope is the part of Autograph that gets persisted into a
 > downstream analytics pipeline, so it's safe to build dashboards, data-quality checks, and schema
 > migrations on top of today — everything else (Compose APIs, autocapture config, validator
 > shape, transport adapters) remains unstable under the
@@ -78,7 +79,7 @@ SPI is vendor-neutral.
 | Module | What it does |
 |:--|:--|
 | `autograph-core` | `Tracker` facade, envelope stamping (id / seq / session), transport SPI. Zero UI dependencies. |
-| `autograph-segment` | Segment adapter. Android: wraps `analytics-kotlin`, stamping inside the pipeline (a `Before` plugin) so even SDK-generated lifecycle events carry the envelope. iOS: bridge interface for `analytics-swift`, implemented by the `autograph-segment-swift` reference adapter (see below). |
+| `autograph-segment` | Segment adapter. Stamps inside Segment's pipeline on both platforms, so even SDK-generated lifecycle events carry the envelope. Android: wraps `analytics-kotlin` (a `Before` plugin). iOS: bridge interface for `analytics-swift`, implemented by the `AutographSegmentSwift` reference adapter (a `.before` plugin; see below). |
 | `autograph-compose` | Compose Multiplatform instrumentation: `AutographProvider`, `TrackScreenView` / `TrackedScreen`, automatic screen tracking for navigation-compose, `Modifier.trackImpression` / `Modifier.trackClick`, `AutographScope` for screen-scoped event context, and opt-in autocapture of taps (Android and iOS). |
 | `autograph-context` | The ambient scope / screen-context stack that autocapture reads at tap time. Framework-agnostic (no Compose dependency), so native UIKit / SwiftUI / Android View surfaces can push context too. `autograph-compose` mirrors every screen declaration (`TrackedScreen`, `TrackScreenView`, `NavController.TrackScreenViews`) and `AutographScope` into it for you — you only touch this module directly when instrumenting a non-Compose surface. |
 | `autograph-uikit` | iOS-only, and two mechanisms rather than one. Native (non-Compose) taps are mapped to an element through `UIView.hitTest`, which needs no accessibility state and so works in a cold process; the accessibility-tree walk in the same module is what `autograph-compose`'s iOS resolver uses for Compose Multiplatform. `installAutographNativeTapCapture`, `installAutographNativeScreenCapture`, and the tap opt-outs `registerAutographIgnoredView` / `registerAutographIgnoredBounds` are supported public API. The rest of the module is `@AutographInternalApi` — don't depend on it directly. |
@@ -186,7 +187,7 @@ AutographProvider(tracker, autocapture = Autocapture()) {
 
 Scope is one of several places a field can live, and the right one depends on what the field
 describes. The table covers the events Autograph emits; an event a transport SDK generates on its
-own, such as Segment's lifecycle events, carries at most the envelope (on Android only) and none of
+own, such as Segment's lifecycle events, carries at most the envelope and none of
 the rest:
 
 | Kind of field | Where it belongs |
@@ -797,8 +798,7 @@ Reach for this only when `intercept` cannot express the wrapper, for example to 
 between transports. A hand-written wrapper has to forward every member itself. These are the
 details that fail without a compile error:
 
-- **Forward `stampsInPipeline` and `connect`.** A pipeline transport, such as `SegmentTransport` on
-  Android, gets its `EnvelopeSource` in `connect` and stamps every event in its own pipeline. If
+- **Forward `stampsInPipeline` and `connect`.** A pipeline transport, such as `SegmentTransport`, gets its `EnvelopeSource` in `connect` and stamps every event in its own pipeline. If
   the wrapper keeps the defaults (`false`, no-op), events go out with no envelope at all: no event
   id, no session, no sequence. `SegmentTransport.reset()` then fails. The tracker cannot detect this.
 - **Forward `identify`, `flush` and `reset`** as well.
@@ -808,8 +808,7 @@ details that fail without a compile error:
   `Transport.track` / `screen`. Route both overloads through the same logic exactly once. If the
   wrapper redacts in one overload and passes the other straight through, every click and impression
   goes out unredacted.
-- **Pass the envelope through.** On a transport the core stamps for, such as `SegmentTransport` on
-  iOS, the metadata is already on `envelope.metadata`.
+- **Pass the envelope through.** On a transport the core stamps for, the metadata is already on `envelope.metadata`.
 - **Do not forward nested values to a delegate written in Swift.** A transport or tracker
   implemented in Swift cannot receive a nested object or array value: the call crashes before its
   body runs. Autograph replaces each one with its JSON text before it calls a Swift transport, and
@@ -973,6 +972,35 @@ root `Package.swift`) is the reference adapter implementing it against `analytic
 `analytics-swift`'s event model is pure-Swift structs/generics with no Objective-C-visible surface
 for the stamping this library needs, so this adapter exists as plain Swift rather than something
 Kotlin/Native could call into directly.
+
+The adapter stamps inside analytics-swift's timeline, as the Android transport does inside
+analytics-kotlin's: a `.before` plugin stamps every event that passes through it, so the lifecycle
+events analytics-swift generates (`Application Installed`, `Opened`, `Foregrounded`,
+`Backgrounded`, …) and any `analytics.track` / `identify` / `group` / `alias` your app sends to Segment
+directly carry the envelope and take a `seq` from the same counter as the tracker's events. Things
+to know:
+
+- **Build the tracker right after `Analytics`**, before launch finishes. The plugin is added when the
+  tracker is built, and an event analytics-swift delivers before that carries no envelope. Events
+  its startup queue holds until settings load are stamped when they are replayed, with their
+  original time as `event_timestamp`.
+- **Stamping runs on the thread that fires the event**, often the main thread, because
+  analytics-swift runs its timeline there. Under the default `SeqPersistence.EveryEvent` that
+  includes writing the sequence high-water mark.
+- **`tracker.reset()` is ordered behind the events analytics-swift has already accepted**, including
+  those its startup queue holds: a marker event goes through the timeline, and the plugin rotates
+  the session when it reaches it. The marker reaches no destination, but a `.before` plugin your app
+  added before the tracker sees it.
+- **One stamping plugin per `Analytics`.** Building a second tracker over the same `Analytics`
+  replaces the first one's plugin.
+- **A `.before` plugin your app added earlier runs first.** If it drops an event, that event takes no
+  `seq`; one that drops it later leaves a gap, as on Android.
+
+To implement `SegmentBridge` yourself (0.14.0 changed its shape, see the CHANGELOG), keep the
+contract in its KDoc: call `SegmentStamper.stamp` once for every event your SDK's pipeline delivers,
+set the `messageId` to `SegmentStamp.eventId`, write `instrumentationJson` to
+`context.instrumentation`, merge `metadataJson` into that block, and rotate the session with
+`SegmentStamper.rotateSession()` from inside the pipeline on `reset()`.
 
 `Autograph.xcframework` is a single umbrella framework carrying the whole Kotlin iOS surface — tracker
 core, the ambient scope/screen stack, UIKit capture, and the Segment bridge — emitted by the

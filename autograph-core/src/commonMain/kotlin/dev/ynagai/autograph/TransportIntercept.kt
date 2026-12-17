@@ -44,9 +44,8 @@ import kotlin.native.HiddenFromObjC
  * traits are handed on as returned, as the tracker hands them on unwrapped. Through the tracker, an
  * identity transform (`intercept { it }`) changes nothing a transport receives.
  *
- * **Dropping an event.** On a transport the core stamps for (`stampsInPipeline == false`, such as
- * `SegmentTransport` on iOS) the envelope was stamped before [transform] runs, so a dropped event
- * leaves a gap in `seq`. On a pipeline transport (`SegmentTransport` on Android) nothing is stamped
+ * **Dropping an event.** On a transport the core stamps for (`stampsInPipeline == false`) the
+ * envelope was stamped before [transform] runs, so a dropped event leaves a gap in `seq`. On a pipeline transport (`SegmentTransport`) nothing is stamped
  * for it, so it leaves none. A warehouse that reads `seq` gaps as loss counts sampled events as lost
  * on the first kind only.
  *

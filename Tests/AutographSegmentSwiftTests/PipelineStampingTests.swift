@@ -47,15 +47,17 @@ final class PipelineStampingTests: XCTestCase {
         post(UIApplication.willEnterForegroundNotification)
         tracker.identify(userId: "user-1", traits: [:])
         analytics.track(name: "Direct Call") // an app calling analytics-swift directly is stamped too
+        analytics.group(groupId: "g-1")
+        analytics.alias(newId: "user-2")
 
         let events = capture.events
         let names = events.map(\.name)
         XCTAssertEqual(
             names,
-            ["Before Background", "Application Backgrounded", "Application Opened", "Application Foregrounded", "identify", "Direct Call"],
+            ["Before Background", "Application Backgrounded", "Application Opened", "Application Foregrounded", "identify", "Direct Call", "group", "alias"],
             "the lifecycle monitor must have fired; the rest of the test reads these events"
         )
-        XCTAssertEqual(events.map(\.seq), [1, 2, 3, 4, 5, 6], "one sequence, no collision, no gap")
+        XCTAssertEqual(events.map(\.seq), [1, 2, 3, 4, 5, 6, 7, 8], "one sequence, no collision, no gap")
         for event in events {
             XCTAssertEqual(event.messageId, event.eventId, "\(event.name): messageId is the Autograph event_id")
         }
@@ -75,6 +77,8 @@ final class PipelineStampingTests: XCTestCase {
         tracker.track(name: "B", properties: [:], target: nil)
         XCTAssertTrue(capture.events.isEmpty, "the events must have been held for this test to mean anything")
 
+        let heldUntil = Date().addingTimeInterval(0.2)
+        RunLoop.main.run(until: heldUntil)
         analytics.resumeEventProcessing(plugin: waiting)
         waitUntil { self.capture.events.count >= 2 }
 
@@ -82,6 +86,8 @@ final class PipelineStampingTests: XCTestCase {
         XCTAssertEqual(events.map(\.name), ["A", "B"], "the rotation marker never reaches a destination")
         XCTAssertNotEqual(events[0].sessionId, events[1].sessionId)
         XCTAssertEqual(events[1].seq, 1, "B opens the new session")
+        let fired = EnvelopeStamp.epochMillis(events[0].instrumentation?["event_timestamp"] as? String)
+        XCTAssertLessThan(fired ?? .max, Int64(heldUntil.timeIntervalSince1970 * 1000), "event_timestamp is when A was fired, not its replay")
     }
 
     /// Metadata the core hands over (a screen view's id here) is merged into the stamped block.

@@ -32,6 +32,57 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   an `align` or `matchParentSize` quietly rebinds to the wrapper (see `AutographElementScope`'s
   kdoc). Removed under ADR 0001 §5's pre-1.0 rule, which named this deprecation explicitly.
 
+### Fixed
+
+- **iOS: events analytics-swift generates itself now carry the envelope** ([#347]). Its lifecycle
+  events (`Application Installed`, `Opened`, `Updated`, `Foregrounded`, `Backgrounded`) and any
+  `track` / `identify` / `screen` / `group` / `alias` an app sends to analytics-swift directly arrived
+  with no `context.instrumentation` and with Segment's own `messageId`, so on iOS they could not be
+  ordered by `seq`, deduplicated on `event_id` or attributed to a session. iOS now stamps inside
+  analytics-swift's timeline, as Android does inside analytics-kotlin's: `AutographSegmentBridge`
+  adds a `.before` plugin that stamps every event from the tracker's single envelope source, so the
+  SDK's events take their `seq` from the same counter as the tracker's.
+
+### Changed
+
+- **iOS: `SegmentBridge` has a new shape** ([#347]). Apps that use `AutographSegmentBridge(analytics:)`
+  need no source change. A bridge you implemented yourself stops compiling, on purpose: keeping the
+  old shape working would have left its lifecycle events unstamped without a warning. The members
+  are now `connect(stamper:)`, `track(name:propertiesJson:metadataJson:)`,
+  `screen(name:propertiesJson:metadataJson:)`, `identify(userId:traitsJson:)`, `flush()` and
+  `reset()`. Your bridge's pipeline now stamps each event once with the new `SegmentStamper`, sets the
+  event's `messageId` to `SegmentStamp.eventId`, writes `instrumentationJson` to
+  `context.instrumentation`, merges `metadataJson` into that block, and rotates the session with
+  `SegmentStamper.rotateSession()` from inside the pipeline on `reset()`. `SegmentBridge`'s KDoc and
+  the README's iOS section spell the contract out. A test fake with no SDK behind it calls
+  `stamper.stamp(eventTimestampMillis:)` once per event it receives. The removed members are also gone
+  from `AutographSegmentBridge`. Changed under ADR 0001 §2c's pre-1.0 rule.
+- **iOS: `SegmentTransport` now stamps in its pipeline** (`stampsInPipeline` is true), as on
+  Android ([#347]). What follows from that on iOS:
+  - **A hand-written `Transport` wrapper around it must forward `stampsInPipeline`, `connect` and
+    `MetadataAwareTransport`** (or use `Transport.intercept`), as one around the Android transport
+    already had to. 0.12.0 said a wrapper around the iOS transport needed no change; that is no longer
+    true. A wrapper that keeps the defaults sends every event without an envelope.
+  - **Stamping runs on the thread that fires the event**, often the main thread, because
+    analytics-swift runs its timeline synchronously there. Under the default
+    `SeqPersistence.EveryEvent` that includes writing the sequence high-water mark. Before, the
+    tracker stamped on its own dispatcher.
+  - **`event_timestamp` is analytics-swift's own `timestamp` for the event**, set when it was fired and
+    kept across analytics-swift's startup-queue replay, rather than the tracker's `clock`.
+  - **Build the tracker right after `Analytics`.** The plugin is added when the tracker is built, and
+    an event analytics-swift delivers before that carries no envelope.
+  - **`tracker.reset()` rotates the session behind the events analytics-swift has already
+    accepted**, including those its startup queue holds while settings load (on every return from the
+    background, too): a marker event goes through the timeline, and the plugin rotates the session
+    when the marker reaches it. The marker reaches no destination, but a `.before` plugin the app added
+    before the tracker sees it.
+  - **One stamping plugin per `Analytics`**: building a second tracker over the same `Analytics`
+    replaces the first one's plugin.
+  - **An event a transform drops (`Transport.intercept`) no longer leaves a gap in `seq`** on iOS,
+    since it was never stamped; `DebugTransport` logs `envelope=null` on iOS as it does on Android.
+  - **After `close()`, the SDK's own events and direct analytics-swift calls are still stamped**, as on
+    Android.
+
 ## [0.13.0] - 2026-11-12
 
 ### Added
@@ -1982,3 +2033,4 @@ Initial release.
 [#299]: https://github.com/uny/autograph/issues/299
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#347]: https://github.com/uny/autograph/issues/347
