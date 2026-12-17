@@ -65,8 +65,9 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
     true. A wrapper that keeps the defaults sends every event without an envelope.
   - **Stamping runs on the thread that fires the event**, often the main thread, because
     analytics-swift runs its timeline synchronously there. Under the default
-    `SeqPersistence.EveryEvent` that includes writing the sequence high-water mark. Before, the
-    tracker stamped on its own dispatcher.
+    `SeqPersistence.EveryEvent` that includes writing the sequence high-water mark, and
+    `tracker.reset()` writes the new session there too. Before, the tracker did both on its own
+    dispatcher.
   - **`event_timestamp` is analytics-swift's own `timestamp` for the event**, set when it was fired and
     kept across analytics-swift's startup-queue replay, rather than the tracker's `clock`.
   - **Build the tracker right after `Analytics`.** The plugin is added when the tracker is built, and

@@ -97,9 +97,10 @@ final class PipelineStampingTests: XCTestCase {
         XCTAssertLessThanOrEqual(fired ?? .max, sessionStart ?? .min, "the tell-tale of a held event: fired before its session started")
     }
 
-    /// The new session is persisted before reset() returns: a tracker built afterwards on the same store,
-    /// with no event in between, does not restore the old one.
-    func testResetIsDurableBeforeItReturns() {
+    /// The new session reaches the store before reset() returns: a tracker built afterwards on the same
+    /// store, with no event in between, does not restore the old one. (That the store is flushed is
+    /// core's `Stamper` to guarantee; an in-memory store cannot show it.)
+    func testResetReachesTheStoreBeforeItReturns() {
         let store = InMemorySeqStore()
         let first = AutographKt.Autograph { config in
             config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: self.analytics)))

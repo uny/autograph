@@ -987,7 +987,8 @@ to know:
   original time as `event_timestamp`.
 - **Stamping runs on the thread that fires the event**, often the main thread, because
   analytics-swift runs its timeline there. Under the default `SeqPersistence.EveryEvent` that
-  includes writing the sequence high-water mark.
+  includes writing the sequence high-water mark. `tracker.reset()` writes the new session on its
+  caller's thread too.
 - **`tracker.reset()` starts the new session durably before it returns**, and then resets Segment's
   identity: no event stamped after it returns is in the previous session, even if the app is killed
   right after. An event analytics-swift is still *holding* when you reset — its startup queue holds
@@ -999,7 +1000,8 @@ to know:
 - **One stamping plugin per `Analytics`.** Building a second tracker over the same `Analytics`
   replaces the first one's plugin.
 - **`seq` orders events; arrival order across threads may differ.** Two threads firing at once can
-  reach Segment's queue in the opposite order to the `seq` each was stamped with.
+  reach Segment's queue in the opposite order to the `seq` each was stamped with, and an event fired
+  on another thread while `tracker.reset()` runs can land in the new session with the old identity.
 - **A `.before` plugin your app added earlier runs first.** If it drops an event, that event takes no
   `seq`; one that drops it later leaves a gap, as on Android.
 
