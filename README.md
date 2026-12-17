@@ -994,8 +994,8 @@ to know:
   right after. An event analytics-swift is still *holding* when you reset — its startup queue holds
   events until settings load and while it re-checks them, and an app plugin may buffer them (a
   consent manager) — is stamped when it is replayed, so it lands in the new session even if it was
-  fired before the reset. Its `event_timestamp` is then no later than its `session.start`, which is
-  how to spot one. If the rotation fails (the store throws), nothing is stamped until a retry before
+  fired before the reset. Its `event_timestamp` is then earlier than its `session.start` (or within a
+  millisecond of it), which is how to spot one. If the rotation fails (the store throws), nothing is stamped until a retry before
   the next event succeeds; Segment's identity is reset either way.
 - **One stamping plugin per `Analytics`.** Building a second tracker over the same `Analytics`
   replaces the first one's plugin.

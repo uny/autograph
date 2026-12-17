@@ -93,8 +93,9 @@ final class PipelineStampingTests: XCTestCase {
         let fired = EnvelopeStamp.epochMillis(events[1].instrumentation?["event_timestamp"] as? String)
         XCTAssertLessThan(fired ?? .max, Int64(heldUntil.timeIntervalSince1970 * 1000), "event_timestamp is when A was fired, not its replay")
         let sessionStart = (events[1].instrumentation?["session_start"] as? NSNumber)?.int64Value
-        // A was fired before reset() opened the session, possibly within the same millisecond.
-        XCTAssertLessThanOrEqual(fired ?? .max, sessionStart ?? .min, "the tell-tale of a held event: fired before its session started")
+        // A was fired before reset() opened the session. analytics-swift's timestamp is rounded to the
+        // millisecond and the session's start truncated, so allow one millisecond either way.
+        XCTAssertLessThanOrEqual(fired ?? .max, (sessionStart ?? .min) + 1, "the tell-tale of a held event: fired before its session started")
     }
 
     /// The new session reaches the store before reset() returns: a tracker built afterwards on the same
