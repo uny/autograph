@@ -990,9 +990,12 @@ to know:
 - **`tracker.reset()` is ordered behind the events analytics-swift has already accepted**, including
   those its startup queue holds: a marker event goes through the timeline, and the plugin rotates
   the session when it reaches it. The marker reaches no destination, but a `.before` plugin your app
-  added before the tracker sees it.
+  added before the tracker sees it (and must pass it on), and analytics-swift's startup queue keeps at
+  most 1000 events, so more than that held after the reset loses the rotation.
 - **One stamping plugin per `Analytics`.** Building a second tracker over the same `Analytics`
   replaces the first one's plugin.
+- **`seq` orders events; arrival order across threads may differ.** Two threads firing at once can
+  reach Segment's queue in the opposite order to the `seq` each was stamped with.
 - **A `.before` plugin your app added earlier runs first.** If it drops an event, that event takes no
   `seq`; one that drops it later leaves a gap, as on Android.
 

@@ -123,6 +123,11 @@ final class PipelineStampingTests: XCTestCase {
         }
         defer { second.close() }
         XCTAssertEqual(analytics.findAll(pluginType: AutographStampPlugin.self)?.count, 1)
+
+        // The first tracker is still open; its reset must not leak the rotation marker to destinations.
+        tracker.reset()
+        second.track(name: "After", properties: [:], target: nil)
+        XCTAssertEqual(capture.events.map(\.name), ["After"])
     }
 
     private func post(_ name: Notification.Name) {

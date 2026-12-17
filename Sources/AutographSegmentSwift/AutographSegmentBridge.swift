@@ -100,9 +100,16 @@ final class AutographStampPlugin: Plugin {
     /// Orders a session rotation behind the events already in the timeline: a marker event goes
     /// through `process(event:)`, which queues it behind held events while analytics-swift is not yet
     /// running, and this plugin consumes it (it reaches no destination) and rotates there.
+    ///
+    /// Limits: a `.before` plugin the app added earlier sees the marker and could drop it, and the
+    /// startup queue keeps at most 1000 events, dropping the oldest, so more than that held after a
+    /// reset loses the rotation.
     func requestSessionRotation(through analytics: Analytics) {
-        guard analytics.enabled else {
-            // `process(event:)` drops every event while disabled, the marker included.
+        let installed = analytics.findAll(pluginType: AutographStampPlugin.self)?.contains { $0 === self } ?? false
+        guard analytics.enabled, installed else {
+            // `process(event:)` drops every event while disabled, the marker included; and once a later
+            // connect has replaced this plugin, nothing would consume the marker, so it would reach
+            // the destinations as a real event. This plugin's session then stamps nothing anyway.
             _ = stamper.rotateSession()
             return
         }
@@ -124,6 +131,7 @@ final class AutographStampPlugin: Plugin {
         }
         var context = event.context?.dictionaryValue ?? [:]
         let existing = context["instrumentation"] as? [String: Any]
+        // Stricter than Android's "any instrumentation block": a block without an event_id is not a stamp.
         if existing?["event_id"] is String { return event }
 
         let stamp: SegmentStamp?
@@ -136,6 +144,7 @@ final class AutographStampPlugin: Plugin {
         // A block some earlier plugin left without an `event_id` is kept, under the envelope's keys.
         context["instrumentation"] = (existing ?? [:]).merging(envelope) { _, stamped in stamped }
         // Only overwrite context on a successful re-encode: failing it must not wipe the whole context.
+        // The stamp is spent by then, so that rare failure leaves a gap in `seq`.
         guard let merged = try? JSON(context) else { return event }
         event.context = merged
         event.messageId = stamp.eventId
