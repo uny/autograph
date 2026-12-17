@@ -78,9 +78,10 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
     identity.** An event analytics-swift is still holding — its startup queue holds events while
     settings load (on every return from the background, too), and an app plugin may buffer them — is
     stamped when it is replayed, so it lands in the new session even if it was fired before the reset;
-    its `event_timestamp` is then earlier than its `session.start` (or within a millisecond of it). In 0.13.0 the tracker's own events
-    kept call order across a reset. If the rotation fails (the store throws), nothing is stamped until
-    a retry before the next event succeeds; the identity is reset either way.
+    its `event_timestamp` is then earlier than its `session.start` (or within a millisecond of it).
+    In 0.13.0 the tracker's own events kept call order across a reset. If the rotation fails (the
+    store throws), nothing is stamped until a retry before the next event succeeds; the identity is
+    reset either way.
   - **`EnvelopeSource.reset`'s KDoc no longer promises that an event enqueued before a reset keeps the
     old session.** A pipeline transport orders the rotation as its pipeline allows, and no transport
     can reach an event its SDK is still holding; on Android that was already so.
