@@ -8,6 +8,8 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
 ### Removed
 
 - **`Modifier.autocaptureScope(...)`**, both overloads ([#283]). It was deprecated in 0.6.0 in
@@ -1923,7 +1925,8 @@ Initial release.
   ([#27]).
 - Maven Central publishing ([#31]).
 
-[Unreleased]: https://github.com/uny/autograph/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/uny/autograph/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/uny/autograph/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/uny/autograph/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/uny/autograph/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/uny/autograph/compare/v0.11.0...v0.11.1
