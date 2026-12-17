@@ -800,7 +800,8 @@ details that fail without a compile error:
 
 - **Forward `stampsInPipeline` and `connect`.** A pipeline transport, such as `SegmentTransport`, gets its `EnvelopeSource` in `connect` and stamps every event in its own pipeline. If
   the wrapper keeps the defaults (`false`, no-op), events go out with no envelope at all: no event
-  id, no session, no sequence. `SegmentTransport.reset()` then fails. The tracker cannot detect this.
+  id, no session, no sequence, and `SegmentTransport.reset()` has no session to rotate (on Android it
+  fails on Segment's dispatcher; on iOS it resets only Segment's identity). The tracker cannot detect this.
 - **Forward `identify`, `flush` and `reset`** as well.
 - **Implement `MetadataAwareTransport` when the delegate stamps in its own pipeline.** For such a
   transport, an event carrying metadata (its `kind`, an impression's thresholds, its
@@ -987,12 +988,14 @@ to know:
 - **Stamping runs on the thread that fires the event**, often the main thread, because
   analytics-swift runs its timeline there. Under the default `SeqPersistence.EveryEvent` that
   includes writing the sequence high-water mark.
-- **`tracker.reset()` is ordered behind the events analytics-swift has already accepted**, including
-  those its startup queue holds: a marker event goes through the timeline, and the plugin rotates
-  the session when it reaches it. The marker reaches no destination, but a `.before` plugin your app
-  added before the tracker sees it. If such a plugin drops it, the session still rotates: at once
-  while analytics-swift is running, and otherwise before the first event fired in a later millisecond
-  than the reset.
+- **`tracker.reset()` starts the new session durably before it returns**, and then resets Segment's
+  identity: no event stamped after it returns is in the previous session, even if the app is killed
+  right after. An event analytics-swift is still *holding* when you reset — its startup queue holds
+  events until settings load and while it re-checks them, and an app plugin may buffer them (a
+  consent manager) — is stamped when it is replayed, so it lands in the new session even if it was
+  fired before the reset. Its `event_timestamp` is then no later than its `session.start`, which is
+  how to spot one. If the rotation fails (the store throws), nothing is stamped until a retry before
+  the next event succeeds; Segment's identity is reset either way.
 - **One stamping plugin per `Analytics`.** Building a second tracker over the same `Analytics`
   replaces the first one's plugin.
 - **`seq` orders events; arrival order across threads may differ.** Two threads firing at once can
@@ -1003,8 +1006,8 @@ to know:
 To implement `SegmentBridge` yourself (0.14.0 changed its shape, see the CHANGELOG), keep the
 contract in its KDoc: call `SegmentStamper.stamp` once for every event your SDK's pipeline delivers,
 set the `messageId` to `SegmentStamp.eventId`, write `instrumentationJson` to
-`context.instrumentation`, merge `metadataJson` into that block, and rotate the session with
-`SegmentStamper.rotateSession()` from inside the pipeline on `reset()`.
+`context.instrumentation`, and merge `metadataJson` into that block. `reset()` only resets your SDK's
+identity: `SegmentTransport` has rotated the session before it calls it.
 
 `Autograph.xcframework` is a single umbrella framework carrying the whole Kotlin iOS surface — tracker
 core, the ambient scope/screen stack, UIKit capture, and the Segment bridge — emitted by the

@@ -23,7 +23,6 @@ final class dev.ynagai.autograph.segment/SegmentStamp { // dev.ynagai.autograph.
 }
 
 final class dev.ynagai.autograph.segment/SegmentStamper { // dev.ynagai.autograph.segment/SegmentStamper|null[0]
-    final fun rotateSession(): kotlin/Boolean // dev.ynagai.autograph.segment/SegmentStamper.rotateSession|rotateSession(){}[0]
     final fun stamp(kotlin/Long): dev.ynagai.autograph.segment/SegmentStamp? // dev.ynagai.autograph.segment/SegmentStamper.stamp|stamp(kotlin.Long){}[0]
     final fun stampNow(): dev.ynagai.autograph.segment/SegmentStamp? // dev.ynagai.autograph.segment/SegmentStamper.stampNow|stampNow(){}[0]
 }

@@ -30,6 +30,7 @@ private class FakePipelineBridge : SegmentBridge {
     lateinit var stamper: SegmentStamper
     var connects = 0
     var resets = 0
+    var stampAtReset: SegmentStamp? = null
     val emitted = mutableListOf<Emitted>()
 
     override fun connect(stamper: SegmentStamper) {
@@ -57,7 +58,7 @@ private class FakePipelineBridge : SegmentBridge {
 
     override fun reset() {
         resets++
-        stamper.rotateSession()
+        stampAtReset = stamper.stampNow()
     }
 }
 
@@ -120,19 +121,42 @@ class SegmentTransportIosTest {
         assertNull(plain.stamp.field("kind"), "metadata is the bridge's to merge, not part of the stamp")
     }
 
-    /** The core must not rotate the session itself: the bridge orders the rotation inside its pipeline. */
+    /** The transport rotates the session itself, before the bridge resets the SDK's identity (#347). */
     @Test
-    fun resetIsLeftToTheBridge() {
+    fun resetRotatesTheSessionBeforeTheBridgesReset() {
         val bridge = FakePipelineBridge()
         val tracker = tracker(bridge)
         tracker.track("Before")
         tracker.reset()
-        tracker.track("After")
 
         assertEquals(1, bridge.resets)
         val before = bridge.emitted[0].stamp
-        val after = bridge.emitted[1].stamp
-        assertTrue(before.field("session_id") != after.field("session_id"), "the bridge's rotation started a new session")
+        assertTrue(before.field("session_id") != bridge.stampAtReset.field("session_id"), "the new session already exists when the bridge resets")
+        assertEquals(1L, bridge.stampAtReset.field("seq")!!.jsonPrimitive.long)
+    }
+
+    /**
+     * A rotation that fails (the store throws) is retried before the next stamp, and until it succeeds
+     * nothing is stamped: no event may be attributed to the session the reset was meant to end. The
+     * bridge's identity reset runs regardless, and nothing throws into the caller.
+     */
+    @Test
+    fun aFailedRotationIsRetriedBeforeTheNextStamp() {
+        val bridge = FakePipelineBridge()
+        val failing = FailingStore()
+        val tracker = tracker(bridge, failing)
+        tracker.track("Before")
+        val before = bridge.emitted[0].stamp
+        failing.fail = true
+        tracker.reset()
+
+        assertEquals(1, bridge.resets)
+        assertNull(bridge.stampAtReset, "nothing is stamped while the rotation is pending")
+        assertNull(bridge.stamper.stamp(Clock.System.now().toEpochMilliseconds()))
+        failing.fail = false
+        val after = bridge.stamper.stampNow()
+        assertNotNull(after)
+        assertTrue(before.field("session_id") != after.field("session_id"))
         assertEquals(1L, after.field("seq")!!.jsonPrimitive.long)
     }
 

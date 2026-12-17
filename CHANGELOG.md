@@ -52,8 +52,8 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   `screen(name:propertiesJson:metadataJson:)`, `identify(userId:traitsJson:)`, `flush()` and
   `reset()`. Your bridge's pipeline now stamps each event once with the new `SegmentStamper`, sets the
   event's `messageId` to `SegmentStamp.eventId`, writes `instrumentationJson` to
-  `context.instrumentation`, merges `metadataJson` into that block, and rotates the session with
-  `SegmentStamper.rotateSession()` from inside the pipeline on `reset()`. `SegmentBridge`'s KDoc and
+  `context.instrumentation`, and merges `metadataJson` into that block; `reset()` only resets the
+  SDK's identity, because `SegmentTransport` rotates the session itself. `SegmentBridge`'s KDoc and
   the README's iOS section spell the contract out. A test fake with no SDK behind it calls
   `stamper.stamp(eventTimestampMillis:)` once per event it receives. The removed members are also gone
   from `AutographSegmentBridge`. Changed under ADR 0001 §2c's pre-1.0 rule.
@@ -71,12 +71,16 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
     kept across analytics-swift's startup-queue replay, rather than the tracker's `clock`.
   - **Build the tracker right after `Analytics`.** The plugin is added when the tracker is built, and
     an event analytics-swift delivers before that carries no envelope.
-  - **`tracker.reset()` rotates the session behind the events analytics-swift has already
-    accepted**, including those its startup queue holds while settings load (on every return from the
-    background, too): a marker event goes through the timeline, and the plugin rotates the session
-    when the marker reaches it. The marker reaches no destination, but a `.before` plugin the app added
-    before the tracker sees it. If that plugin drops it, the session still rotates: at once while
-    analytics-swift is running, and otherwise before the first event fired in a later millisecond.
+  - **`tracker.reset()` rotates the session at once and durably, before it resets analytics-swift's
+    identity.** An event analytics-swift is still holding — its startup queue holds events while
+    settings load (on every return from the background, too), and an app plugin may buffer them — is
+    stamped when it is replayed, so it lands in the new session even if it was fired before the reset;
+    its `event_timestamp` is then no later than its `session.start`. In 0.13.0 the tracker's own events
+    kept call order across a reset. If the rotation fails (the store throws), nothing is stamped until
+    a retry before the next event succeeds; the identity is reset either way.
+  - **`EnvelopeSource.reset`'s KDoc no longer promises that an event enqueued before a reset keeps the
+    old session.** A pipeline transport orders the rotation as its pipeline allows, and no transport
+    can reach an event its SDK is still holding; on Android that was already so.
   - **One stamping plugin per `Analytics`**: building a second tracker over the same `Analytics`
     replaces the first one's plugin.
   - **An event a transform drops (`Transport.intercept`) no longer leaves a gap in `seq`** on iOS,

@@ -7,6 +7,8 @@ import dev.ynagai.autograph.MetadataAwareTransport
 import dev.ynagai.autograph.Transport
 import dev.ynagai.autograph.asJsonObject
 import kotlinx.serialization.json.JsonElement
+import platform.Foundation.NSLock
+import kotlin.concurrent.Volatile
 
 /**
  * Bridge to Segment's `analytics-swift` SDK, implemented in Swift by the app.
@@ -30,9 +32,8 @@ import kotlinx.serialization.json.JsonElement
  * object, or an empty string when there are none. The bridge adds them to the `instrumentation`
  * block it stamped for that event, and never creates the block from them.
  *
- * [reset] must rotate the session with [SegmentStamper.rotateSession] **inside the pipeline**,
- * ordered after every event the SDK already accepted (including events its startup queue is still
- * holding), and then reset the SDK's own identity — see [EnvelopeSource.reset].
+ * [reset] resets the SDK's own identity. The session is not the bridge's to rotate: [SegmentTransport]
+ * has already started a new one, durably, by the time it calls [reset].
  *
  * Changed in 0.14.0 (#347): before, the core stamped each event and passed `messageId` and
  * `instrumentationJson` to [track]/[screen]/[identify], so events the SDK generated itself carried no
@@ -62,6 +63,12 @@ public interface SegmentBridge {
 public class SegmentStamper internal constructor(
     private val envelopes: EnvelopeSource,
 ) {
+    private val lock = NSLock()
+
+    // A reset whose rotation failed (the store threw). Until a retry succeeds nothing is stamped, so no
+    // event is attributed to the session the reset was meant to end.
+    private var resetPending = false
+
     /**
      * Stamps one event whose creation time is [eventTimestampMillis] (epoch millis — Segment's own
      * `timestamp` for the event), advancing the sequence counters. Null if stamping failed.
@@ -72,23 +79,42 @@ public class SegmentStamper internal constructor(
     /** As [stamp], recording the current time; for an event whose own timestamp is missing or unreadable. */
     public fun stampNow(): SegmentStamp? = guarded { envelopes.stamp() }
 
-    /**
-     * Starts a new session (see [EnvelopeSource.reset]). Call it from inside the pipeline, ordered after
-     * the events already accepted — not directly from [SegmentBridge.reset]'s caller. Returns false if
-     * the rotation failed.
-     */
-    public fun rotateSession(): Boolean = try {
-        envelopes.reset()
-        true
-    } catch (_: Exception) {
-        false
+    /** Starts a new session (see [EnvelopeSource.reset]); false if the rotation failed and is left pending. */
+    internal fun rotateSession(): Boolean = locked {
+        resetPending = true
+        retryPendingReset()
     }
 
-    private inline fun guarded(stamp: () -> Envelope): SegmentStamp? = try {
-        val envelope = stamp()
-        SegmentStamp(envelope.eventId, envelope.toJson().toString())
-    } catch (_: Exception) {
-        null
+    private fun retryPendingReset(): Boolean {
+        if (resetPending) {
+            try {
+                envelopes.reset()
+                resetPending = false
+            } catch (_: Throwable) {
+                // Left pending: the next stamp retries.
+            }
+        }
+        return !resetPending
+    }
+
+    // Throwable, not Exception: an Error crossing into Swift ends the process just the same.
+    private inline fun guarded(stamp: () -> Envelope): SegmentStamp? = locked {
+        if (!retryPendingReset()) return@locked null
+        try {
+            val envelope = stamp()
+            SegmentStamp(envelope.eventId, envelope.toJson().toString())
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private inline fun <T> locked(block: () -> T): T {
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+        }
     }
 }
 
@@ -113,8 +139,13 @@ public class SegmentTransport(
 
     override val stampsInPipeline: Boolean get() = true
 
+    @Volatile
+    private var stamper: SegmentStamper? = null
+
     override fun connect(envelopes: EnvelopeSource) {
-        bridge.connect(SegmentStamper(envelopes))
+        val created = SegmentStamper(envelopes)
+        stamper = created
+        bridge.connect(created)
     }
 
     // `asJsonObject()` is what makes the payload JSON, and it is load-bearing rather than tidy:
@@ -146,9 +177,15 @@ public class SegmentTransport(
         bridge.flush()
     }
 
-    // The core hands a pipeline transport's reset over whole (it does not rotate the session itself);
-    // the bridge orders the rotation inside its pipeline — see SegmentBridge.
+    // The core hands a pipeline transport's reset over whole (it does not rotate the session itself).
+    // The rotation runs here, synchronously and durably, before the SDK's identity reset: every event
+    // stamped after this returns is in the new session, even if the process dies right after. An event
+    // the SDK is still holding (its startup queue, or an app plugin that buffers) is stamped when it is
+    // replayed, so it lands in the new session even if it was fired before the reset (#347).
+    // A failed rotation stays pending and is retried before the next stamp; the identity reset runs
+    // regardless, because keeping the old user's identity is the worse failure.
     override fun reset() {
+        stamper?.rotateSession()
         bridge.reset()
     }
 }

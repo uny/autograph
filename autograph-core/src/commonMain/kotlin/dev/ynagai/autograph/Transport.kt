@@ -33,11 +33,15 @@ public interface EnvelopeSource {
      * Rotates the session (e.g. on logout): starts a fresh session id and per-session sequence.
      * Device-lifetime counters are preserved. Thread-safe.
      *
-     * A transport that stamps in its own pipeline ([Transport.stampsInPipeline]) is responsible
-     * for calling this **from inside that pipeline**, ordered after any events already enqueued,
-     * so a reset and the events preceding it keep their relative order — an event enqueued before
-     * the reset must keep the pre-reset session, not be re-attributed to the new one. Transports
-     * that let the core stamp never call this; the core drives their reset itself.
+     * A transport that stamps in its own pipeline ([Transport.stampsInPipeline]) calls this from its
+     * own `reset`, and decides how to order it against the events in flight, keeping call order
+     * where its pipeline allows: `SegmentTransport` on Android posts the rotation behind the events
+     * already on analytics-kotlin's dispatcher, and on iOS rotates synchronously on the caller's
+     * thread, where analytics-swift stamps.
+     * Neither can reach an event the SDK is still *holding* (its startup queue, or an app plugin that
+     * buffers): that event is stamped when it is replayed, into the new session, even if it was fired
+     * before the reset. Transports that let the core stamp never call this; the core drives their
+     * reset itself.
      */
     public fun reset()
 }

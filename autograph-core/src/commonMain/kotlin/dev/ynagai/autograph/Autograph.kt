@@ -464,10 +464,8 @@ internal class AutographTracker(
     override fun reset() {
         if (transport.stampsInPipeline) {
             // The core cannot stamp within the transport's own pipeline, so it cannot order a reset
-            // there either. Hand the reset to the transport, which sequences the session rotation
-            // (EnvelopeSource.reset) inside its pipeline after any already-enqueued events — see
-            // EnvelopeSource.reset. Resetting the stamper synchronously here would instead rotate
-            // the session out from under events still queued in the pipeline, mis-attributing them.
+            // there either. Hand the reset to the transport, which orders the session rotation
+            // (EnvelopeSource.reset) against its own pipeline — see EnvelopeSource.reset.
             admitInPipeline { transport.reset() }
         } else {
             launchIfOpen {

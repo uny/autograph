@@ -66,10 +66,11 @@ final class PipelineStampingTests: XCTestCase {
         XCTAssertEqual(Set(events.compactMap(\.sessionId)).count, 1)
     }
 
-    /// While analytics-swift is not running (before settings load, or while a plugin pauses it) events
-    /// are held and replayed later, and only then stamped. A reset in that window must still split
-    /// the session exactly where the app called it.
-    func testResetWhileEventsAreHeldSplitsTheSessionInCallOrder() {
+    /// reset() rotates the session before it returns. An event analytics-swift is still holding (before
+    /// settings load, or while a plugin pauses it) is stamped only when it is replayed, so it lands in
+    /// the new session even though it was fired before the reset — the documented limit, pinned here.
+    func testResetRotatesAtOnceEvenWhileEventsAreHeld() {
+        tracker.track(name: "X", properties: [:], target: nil)
         let waiting = Waiter()
         analytics.pauseEventProcessing(plugin: waiting)
         // analytics-swift delivers the paused state to its startup queue on the main queue, later.
@@ -77,19 +78,47 @@ final class PipelineStampingTests: XCTestCase {
         tracker.track(name: "A", properties: [:], target: nil)
         tracker.reset()
         tracker.track(name: "B", properties: [:], target: nil)
-        XCTAssertTrue(capture.events.isEmpty, "the events must have been held for this test to mean anything")
+        XCTAssertEqual(capture.events.map(\.name), ["X"], "A and B must have been held for this test to mean anything")
 
         let heldUntil = Date().addingTimeInterval(0.2)
         RunLoop.main.run(until: heldUntil)
         analytics.resumeEventProcessing(plugin: waiting)
-        waitUntil { self.capture.events.count >= 2 }
+        waitUntil { self.capture.events.count >= 3 }
 
         let events = capture.events
-        XCTAssertEqual(events.map(\.name), ["A", "B"], "the rotation marker never reaches a destination")
-        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId)
-        XCTAssertEqual(events[1].seq, 1, "B opens the new session")
-        let fired = EnvelopeStamp.epochMillis(events[0].instrumentation?["event_timestamp"] as? String)
+        XCTAssertEqual(events.map(\.name), ["X", "A", "B"])
+        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId, "the reset rotated before A was replayed")
+        XCTAssertEqual(events[1].sessionId, events[2].sessionId)
+        XCTAssertEqual(events.map(\.seq), [1, 1, 2])
+        let fired = EnvelopeStamp.epochMillis(events[1].instrumentation?["event_timestamp"] as? String)
         XCTAssertLessThan(fired ?? .max, Int64(heldUntil.timeIntervalSince1970 * 1000), "event_timestamp is when A was fired, not its replay")
+        let sessionStart = (events[1].instrumentation?["session_start"] as? NSNumber)?.int64Value
+        // A was fired before reset() opened the session, possibly within the same millisecond.
+        XCTAssertLessThanOrEqual(fired ?? .max, sessionStart ?? .min, "the tell-tale of a held event: fired before its session started")
+    }
+
+    /// The new session is persisted before reset() returns: a tracker built afterwards on the same store,
+    /// with no event in between, does not restore the old one.
+    func testResetIsDurableBeforeItReturns() {
+        let store = InMemorySeqStore()
+        let first = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: self.analytics)))
+            config.store = store
+        }
+        first.track(name: "Before", properties: [:], target: nil)
+        first.reset()
+        first.close()
+        let second = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: self.analytics)))
+            config.store = store
+        }
+        defer { second.close() }
+        second.track(name: "After", properties: [:], target: nil)
+
+        let events = capture.events
+        XCTAssertEqual(events.map(\.name), ["Before", "After"])
+        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId)
+        XCTAssertEqual(events[1].seq, 1)
     }
 
     /// Metadata the core hands over (a screen view's id here) is merged into the stamped block.
@@ -126,72 +155,71 @@ final class PipelineStampingTests: XCTestCase {
         defer { second.close() }
         XCTAssertEqual(analytics.findAll(pluginType: AutographStampPlugin.self)?.count, 1)
 
-        // The first tracker is still open; its reset must not leak the rotation marker to destinations.
+        // The first tracker is still open; its reset sends nothing through the pipeline.
         tracker.reset()
         second.track(name: "After", properties: [:], target: nil)
         XCTAssertEqual(capture.events.map(\.name), ["After"])
     }
 
-    /// A marker still held when a second tracker replaces the plugin must not reach destinations, nor
-    /// rotate the new tracker's session.
-    func testAHeldMarkerOutlivingItsPluginIsDropped() {
-        let waiting = Waiter()
-        analytics.pauseEventProcessing(plugin: waiting)
-        waitUntil { self.analytics.find(pluginType: StartupQueue.self)?.running == false }
-        tracker.reset()
-        let second = AutographKt.Autograph { config in
-            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: self.analytics)))
-            config.store = InMemorySeqStore()
-        }
-        defer { second.close() }
-        second.track(name: "One", properties: [:], target: nil)
-        analytics.resumeEventProcessing(plugin: waiting)
-        waitUntil { self.capture.events.count >= 1 }
-        second.track(name: "Two", properties: [:], target: nil)
-
-        let events = capture.events
-        XCTAssertEqual(events.map(\.name), ["One", "Two"])
-        XCTAssertEqual(events.map(\.seq), [1, 2], "the other tracker's reset did not rotate this session")
-        XCTAssertEqual(events[0].sessionId, events[1].sessionId)
-    }
-
-    /// An app plugin added before the tracker that drops unknown events (a tracking-plan allowlist) also
-    /// drops the rotation marker. The session must rotate anyway, running and while events are held.
-    func testResetSurvivesAnEarlierPluginDroppingTheMarker() {
+    /// reset() sends nothing through analytics-swift's pipeline: an app plugin added before the tracker
+    /// sees only the app's events, and the session rotates whatever that plugin does.
+    func testResetSendsNothingThroughThePipeline() {
         let configuration = Configuration(writeKey: "autograph-test-\(UUID().uuidString)")
             .autoAddSegmentDestination(false)
             .trackApplicationLifecycleEvents(false)
-        let filtered = Analytics(configuration: configuration)
-        filtered.add(plugin: Allowlist(allowed: ["A", "B", "C", "D"]))
+        let observed = Analytics(configuration: configuration)
+        let earlier = Recorder()
+        observed.add(plugin: earlier)
         let seen = CapturePlugin()
-        filtered.add(plugin: seen)
-        let filteredTracker = AutographKt.Autograph { config in
-            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: filtered)))
+        observed.add(plugin: seen)
+        let observedTracker = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: observed)))
             config.store = InMemorySeqStore()
         }
-        defer { filteredTracker.close() }
-        filtered.waitUntilStarted()
+        defer { observedTracker.close() }
+        observed.waitUntilStarted()
 
-        filteredTracker.track(name: "A", properties: [:], target: nil)
-        filteredTracker.reset()
-        filteredTracker.track(name: "B", properties: [:], target: nil)
+        observedTracker.track(name: "A", properties: [:], target: nil)
+        observedTracker.reset()
+        observedTracker.track(name: "B", properties: [:], target: nil)
 
-        let waiting = Waiter()
-        filtered.pauseEventProcessing(plugin: waiting)
-        waitUntil { filtered.find(pluginType: StartupQueue.self)?.running == false }
-        filteredTracker.track(name: "C", properties: [:], target: nil)
-        filteredTracker.reset()
-        RunLoop.main.run(until: Date().addingTimeInterval(0.01)) // D lands in a later millisecond
-        filteredTracker.track(name: "D", properties: [:], target: nil)
-        filtered.resumeEventProcessing(plugin: waiting)
-        waitUntil { seen.events.count >= 4 }
+        XCTAssertEqual(earlier.names, ["A", "B"])
+        let events = seen.events
+        XCTAssertEqual(events.map(\.name), ["A", "B"])
+        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId)
+        XCTAssertEqual(events.map(\.seq), [1, 1])
+    }
+
+    /// An app plugin added before the tracker that holds events and replays them later (a consent
+    /// manager waiting for the user's choice) holds them past the reset too: they are stamped on replay,
+    /// into the new session — the same documented limit as analytics-swift's startup queue.
+    func testEventsAnEarlierPluginBuffersAcrossAResetLandInTheNewSession() {
+        let configuration = Configuration(writeKey: "autograph-test-\(UUID().uuidString)")
+            .autoAddSegmentDestination(false)
+            .trackApplicationLifecycleEvents(false)
+        let buffered = Analytics(configuration: configuration)
+        let buffer = Buffer()
+        buffered.add(plugin: buffer)
+        let seen = CapturePlugin()
+        buffered.add(plugin: seen)
+        let bufferedTracker = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AutographSegmentBridge(analytics: buffered)))
+            config.store = InMemorySeqStore()
+        }
+        defer { bufferedTracker.close() }
+        buffered.waitUntilStarted()
+
+        bufferedTracker.track(name: "A", properties: [:], target: nil)
+        bufferedTracker.reset()
+        bufferedTracker.track(name: "B", properties: [:], target: nil)
+        XCTAssertTrue(seen.events.isEmpty, "the buffer must have held the events")
+        buffer.release(into: buffered)
+        waitUntil { seen.events.count >= 2 }
 
         let events = seen.events
-        XCTAssertEqual(events.map(\.name), ["A", "B", "C", "D"])
-        XCTAssertNotEqual(events[0].sessionId, events[1].sessionId, "running: rotated although the marker was dropped")
-        XCTAssertEqual(events[1].sessionId, events[2].sessionId)
-        XCTAssertNotEqual(events[2].sessionId, events[3].sessionId, "held: rotated before the first later event")
-        XCTAssertEqual(events.map(\.seq), [1, 1, 2, 1])
+        XCTAssertEqual(events.map(\.name), ["A", "B"])
+        XCTAssertEqual(events[0].sessionId, events[1].sessionId, "both were stamped after the rotation")
+        XCTAssertEqual(events.map(\.seq), [1, 2])
     }
 
     private func post(_ name: Notification.Name) {
@@ -208,14 +236,58 @@ final class PipelineStampingTests: XCTestCase {
     }
 }
 
-private final class Allowlist: Plugin {
+private final class Recorder: Plugin {
     let type: PluginType = .before
     weak var analytics: Analytics?
-    let allowed: Set<String>
-    init(allowed: Set<String>) { self.allowed = allowed }
+    private let lock = NSLock()
+    private var seen: [String] = []
+    var names: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return seen
+    }
     func execute<T: RawEvent>(event: T?) -> T? {
-        guard let track = event as? TrackEvent else { return event }
-        return allowed.contains(track.event) ? event : nil
+        if let track = event as? TrackEvent {
+            lock.lock()
+            seen.append(track.event)
+            lock.unlock()
+        }
+        return event
+    }
+}
+
+/// Holds every event until `release`, then replays them in order through `process(event:)`, the way a
+/// consent manager does once the user has chosen.
+private final class Buffer: Plugin {
+    let type: PluginType = .before
+    weak var analytics: Analytics?
+    private let lock = NSLock()
+    private var holding = true
+    private var held: [RawEvent] = []
+
+    func execute<T: RawEvent>(event: T?) -> T? {
+        guard let event else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard holding else { return event }
+        held.append(event)
+        return nil
+    }
+
+    func release(into analytics: Analytics) {
+        lock.lock()
+        holding = false
+        let replay = held
+        held.removeAll()
+        lock.unlock()
+        for event in replay {
+            switch event {
+            case let track as TrackEvent: analytics.process(event: track)
+            case let screen as ScreenEvent: analytics.process(event: screen)
+            case let identify as IdentifyEvent: analytics.process(event: identify)
+            default: break
+            }
+        }
     }
 }
 
