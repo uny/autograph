@@ -84,7 +84,7 @@ public class AutographConfig internal constructor() {
 
     /**
      * The dispatcher on which events are stamped and persisted when the transport does not stamp
-     * in its own pipeline (e.g. the iOS Segment bridge, or a custom transport). It must be
+     * in its own pipeline (a custom transport; `SegmentTransport` stamps in Segment's pipeline). It must be
      * **single-threaded / serial** so sequence numbers keep their call order; the default is a
      * single-slot view over [Dispatchers.Default] that owns no thread of its own. Override to
      * integrate with your own threading, or set [Dispatchers.Unconfined] in tests to stamp
@@ -239,8 +239,9 @@ internal class AutographTracker(
     }
 
     /**
-     * When the transport stamps inside its own pipeline (e.g. Segment on Android), it already runs
-     * off the caller's thread, so we hand off synchronously with no envelope. Otherwise the core
+     * When the transport stamps inside its own pipeline (`SegmentTransport`), we hand off synchronously
+     * with no envelope, and the pipeline decides where stamping runs: analytics-kotlin moves it onto its
+     * own dispatcher, while analytics-swift stamps synchronously on the caller's thread. Otherwise the core
      * stamps: stamping persists the sequence high-water mark to disk (under [SeqPersistence.EveryEvent],
      * every event), so we do it on the serial [scope] to keep that write off the caller's thread —
      * which is frequently the main thread (a Compose `LaunchedEffect`). The dispatcher is single-slot,
@@ -463,10 +464,8 @@ internal class AutographTracker(
     override fun reset() {
         if (transport.stampsInPipeline) {
             // The core cannot stamp within the transport's own pipeline, so it cannot order a reset
-            // there either. Hand the reset to the transport, which sequences the session rotation
-            // (EnvelopeSource.reset) inside its pipeline after any already-enqueued events — see
-            // EnvelopeSource.reset. Resetting the stamper synchronously here would instead rotate
-            // the session out from under events still queued in the pipeline, mis-attributing them.
+            // there either. Hand the reset to the transport, which orders the session rotation
+            // (EnvelopeSource.reset) against its own pipeline — see EnvelopeSource.reset.
             admitInPipeline { transport.reset() }
         } else {
             launchIfOpen {

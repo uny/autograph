@@ -11,7 +11,9 @@ import kotlinx.serialization.json.JsonObject
  *
  * [track], [screen], and [identify] are fire-and-forget and safe to call from any thread,
  * including the main thread: stamping and its disk persistence run on an internal serial
- * dispatcher, so they never block the caller. Events are still stamped in call order.
+ * dispatcher, so they never block the caller. Events are still stamped in call order. A transport
+ * that stamps in its own pipeline decides where stamping runs instead: `SegmentTransport` on iOS
+ * stamps on the calling thread, because analytics-swift runs its pipeline there.
  *
  * **Properties are declared `Map<String, JsonElement>`, not `JsonObject`, and must stay that way.**
  * `JsonObject` is a subtype of that map, and Kotlin/Native hands a Swift dictionary into a Map

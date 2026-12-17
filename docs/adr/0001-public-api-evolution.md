@@ -539,6 +539,8 @@ ABI dump covers, so review enforces it (§1).
 | Declaration | Category |
 |:--|:--|
 | `SegmentBridge` | 2c; iOS only |
+| `SegmentStamp` | 2a; iOS only |
+| `SegmentStamper` | 2a; iOS only |
 | `SegmentTransport` | 2f; its Android face is undumped |
 
 **The Swift package's products** (`Sources/`). Swift has no klib or JVM dump, so these tables are

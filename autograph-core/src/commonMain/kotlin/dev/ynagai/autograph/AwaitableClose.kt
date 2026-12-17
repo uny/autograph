@@ -57,7 +57,7 @@ public interface AwaitableCloseTracker {
  *
  * - **The core stamps** (the default): the tracker waits until every accepted event has been stamped and
  *   its call into the transport has returned.
- * - **The transport stamps in its own pipeline** (Segment on Android): the tracker waits for the calls
+ * - **The transport stamps in its own pipeline** (`SegmentTransport`): the tracker waits for the calls
  *   *into* the transport to return. It does not wait for the pipeline's own queue or stamping, and cannot;
  *   the flush it requests afterwards is how that queue is nudged.
  *

@@ -7,22 +7,38 @@
 
 // Library unique name: <dev.ynagai.autograph:autograph-segment>
 abstract interface dev.ynagai.autograph.segment/SegmentBridge { // dev.ynagai.autograph.segment/SegmentBridge|null[0]
+    abstract fun connect(dev.ynagai.autograph.segment/SegmentStamper) // dev.ynagai.autograph.segment/SegmentBridge.connect|connect(dev.ynagai.autograph.segment.SegmentStamper){}[0]
     abstract fun flush() // dev.ynagai.autograph.segment/SegmentBridge.flush|flush(){}[0]
-    abstract fun identify(kotlin/String, kotlin/String, kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.identify|identify(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    abstract fun identify(kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.identify|identify(kotlin.String;kotlin.String){}[0]
     abstract fun reset() // dev.ynagai.autograph.segment/SegmentBridge.reset|reset(){}[0]
-    abstract fun screen(kotlin/String, kotlin/String, kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.screen|screen(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
-    abstract fun track(kotlin/String, kotlin/String, kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.track|track(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    abstract fun screen(kotlin/String, kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.screen|screen(kotlin.String;kotlin.String;kotlin.String){}[0]
+    abstract fun track(kotlin/String, kotlin/String, kotlin/String) // dev.ynagai.autograph.segment/SegmentBridge.track|track(kotlin.String;kotlin.String;kotlin.String){}[0]
 }
 
-final class dev.ynagai.autograph.segment/SegmentTransport : dev.ynagai.autograph/Transport { // dev.ynagai.autograph.segment/SegmentTransport|null[0]
+final class dev.ynagai.autograph.segment/SegmentStamp { // dev.ynagai.autograph.segment/SegmentStamp|null[0]
+    final val eventId // dev.ynagai.autograph.segment/SegmentStamp.eventId|{}eventId[0]
+        final fun <get-eventId>(): kotlin/String // dev.ynagai.autograph.segment/SegmentStamp.eventId.<get-eventId>|<get-eventId>(){}[0]
+    final val instrumentationJson // dev.ynagai.autograph.segment/SegmentStamp.instrumentationJson|{}instrumentationJson[0]
+        final fun <get-instrumentationJson>(): kotlin/String // dev.ynagai.autograph.segment/SegmentStamp.instrumentationJson.<get-instrumentationJson>|<get-instrumentationJson>(){}[0]
+}
+
+final class dev.ynagai.autograph.segment/SegmentStamper { // dev.ynagai.autograph.segment/SegmentStamper|null[0]
+    final fun stamp(kotlin/Long): dev.ynagai.autograph.segment/SegmentStamp? // dev.ynagai.autograph.segment/SegmentStamper.stamp|stamp(kotlin.Long){}[0]
+    final fun stampNow(): dev.ynagai.autograph.segment/SegmentStamp? // dev.ynagai.autograph.segment/SegmentStamper.stampNow|stampNow(){}[0]
+}
+
+final class dev.ynagai.autograph.segment/SegmentTransport : dev.ynagai.autograph/MetadataAwareTransport, dev.ynagai.autograph/Transport { // dev.ynagai.autograph.segment/SegmentTransport|null[0]
     constructor <init>(dev.ynagai.autograph.segment/SegmentBridge) // dev.ynagai.autograph.segment/SegmentTransport.<init>|<init>(dev.ynagai.autograph.segment.SegmentBridge){}[0]
 
     final val stampsInPipeline // dev.ynagai.autograph.segment/SegmentTransport.stampsInPipeline|{}stampsInPipeline[0]
         final fun <get-stampsInPipeline>(): kotlin/Boolean // dev.ynagai.autograph.segment/SegmentTransport.stampsInPipeline.<get-stampsInPipeline>|<get-stampsInPipeline>(){}[0]
 
+    final fun connect(dev.ynagai.autograph/EnvelopeSource) // dev.ynagai.autograph.segment/SegmentTransport.connect|connect(dev.ynagai.autograph.EnvelopeSource){}[0]
     final fun flush() // dev.ynagai.autograph.segment/SegmentTransport.flush|flush(){}[0]
     final fun identify(kotlin/String, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>, dev.ynagai.autograph/Envelope?) // dev.ynagai.autograph.segment/SegmentTransport.identify|identify(kotlin.String;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>;dev.ynagai.autograph.Envelope?){}[0]
     final fun reset() // dev.ynagai.autograph.segment/SegmentTransport.reset|reset(){}[0]
     final fun screen(kotlin/String, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>, dev.ynagai.autograph/Envelope?) // dev.ynagai.autograph.segment/SegmentTransport.screen|screen(kotlin.String;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>;dev.ynagai.autograph.Envelope?){}[0]
+    final fun screen(kotlin/String, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>, dev.ynagai.autograph/Envelope?, dev.ynagai.autograph/EventMetadata) // dev.ynagai.autograph.segment/SegmentTransport.screen|screen(kotlin.String;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>;dev.ynagai.autograph.Envelope?;dev.ynagai.autograph.EventMetadata){}[0]
     final fun track(kotlin/String, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>, dev.ynagai.autograph/Envelope?) // dev.ynagai.autograph.segment/SegmentTransport.track|track(kotlin.String;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>;dev.ynagai.autograph.Envelope?){}[0]
+    final fun track(kotlin/String, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonElement>, dev.ynagai.autograph/Envelope?, dev.ynagai.autograph/EventMetadata) // dev.ynagai.autograph.segment/SegmentTransport.track|track(kotlin.String;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonElement>;dev.ynagai.autograph.Envelope?;dev.ynagai.autograph.EventMetadata){}[0]
 }
