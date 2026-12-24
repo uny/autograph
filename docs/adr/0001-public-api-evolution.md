@@ -18,6 +18,9 @@
 - **Amended:** 2026-11-28. §1: CI runs the Swift API digester on every PR
   ([#341](https://github.com/uny/autograph/issues/341)). The owner decided that this gates 1.0
   ([#283](https://github.com/uny/autograph/issues/283#issuecomment-7237435102))
+- **Amended:** 2026-12-24. §5 keeps a deprecation at `WARNING` until the major release that removes
+  the declaration. It used to raise it to `ERROR` in the second minor, which broke §1's
+  source-compatibility promise ([#345](https://github.com/uny/autograph/issues/345))
 
 ## Context
 
@@ -722,22 +725,24 @@ Everything above governs what may be *added*. The rule for taking something away
 once 1.0 ships:
 
 - A public declaration in a tiered artifact is removed only after at least **two minor releases**
-  carrying `@Deprecated`, and only in a **major** release. `WARNING` for the first of those minors,
-  `ERROR` for the second: a consumer who upgrades one minor at a time meets a warning before a
-  compile error, and a compile error before the symbol is gone.
+  carrying `@Deprecated`, and only in a **major** release. It stays at `DeprecationLevel.WARNING`
+  until that major. `ERROR` stops existing source from compiling, in Swift too, where Kotlin/Native
+  exports it as `unavailable`, and §1 promises source compatibility within a major version. So a
+  consumer meets a warning for at least two minors, and a compile error only with the major version
+  that removes the declaration. A build that turns warnings into errors has chosen to fail on the
+  warning; the guarantee does not cover that setting.
 - Every `@Deprecated` carries a `ReplaceWith` when a mechanical replacement exists, and names the
   alternative in prose when it does not. "Deprecated, removed in the next major" with no successor
   is a design gap, not a deprecation.
 - The CHANGELOG entry that introduces a deprecation states the release the removal is planned for.
   Moving that target later is fine; moving it earlier is not.
-- Before 1.0 this does not apply — the README's stability banner says so, and
-  `Modifier.autocaptureScope` was deprecated for removal at 1.0 under the pre-1.0 rule, with no
-  window, and removed by #283. It was grandfathered rather than retro-fitted: applying the rule
-  above to it would have held a superseded API past the release that is meant to be the clean line.
+- Before 1.0 this does not apply. `Modifier.autocaptureScope` was deprecated for removal at 1.0
+  under the pre-1.0 rule, with no window, and removed by #283. It was grandfathered rather than
+  retro-fitted: applying the rule above to it would have held a superseded API past the release that
+  is meant to be the clean line.
 - The Swift package's products use `@available(*, deprecated, renamed:, message:)` for the same
-  two minors, and the removal waits for a major release in the same way. They have no `ERROR` step:
-  `@available(*, unavailable)` makes existing code stop compiling, which their source-only tier
-  (§1) forbids within a major version.
+  two minors, and the removal waits for a major release in the same way. `@available(*, unavailable)`
+  is Swift's equivalent of `ERROR`, and is ruled out within a major version for the same reason.
 - `@AutographInternalApi` declarations are exempt, as they are from every other rule here.
 
 ## Consequences
