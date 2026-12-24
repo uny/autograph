@@ -54,8 +54,8 @@ SPI is vendor-neutral.
 > **Exception — the envelope is stable now.** The fields stamped under
 > `context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
 > `global_seq`, `session_id`, `session_start`, `sdk`, `event_timestamp`, `schema_version`,
-> `kind`, `impression` — and that object's top-level shape follow semver: no renames or type
-> changes without a major version bump. Their meaning is part of that contract too: `event_timestamp` is when the
+> `kind`, `screen_view_id`, `impression` — and that object's top-level shape follow semver: no
+> renames or type changes without a major version bump. Their meaning is part of that contract too: `event_timestamp` is when the
 > event was fired — the `track`/`screen`/`identify` call for Autograph's events, and the vendor
 > SDK's own creation time for an event it generates itself (e.g. Segment's `Application Backgrounded`)
 > — not the later moment a transport's pipeline got
@@ -523,7 +523,8 @@ Every event now carries — this shape is the stable envelope contract described
     "event_id": "0197c9a1-…",   // UUIDv7, also used as messageId
     "session_id": "0197c99f-…",
     "session_start": 1783585920000,
-    "seq": 42,                   // gap ⇒ an event was lost
+    "seq": 42,                   // gap ⇒ an event was lost — PerSession (the default) or Both
+    "global_seq": 1337,          // the same for the device's lifetime — PerDevice or Both, omitted otherwise
     "sdk": "autograph/0.1.0",
     "event_timestamp": "2026-07-11T09:12:03.456Z", // captured at call time, not the transport's own
     "schema_version": "2024-01", // your own tracking-plan version, if set — omitted otherwise

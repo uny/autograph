@@ -1,5 +1,6 @@
 package dev.ynagai.autograph
 
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -153,6 +154,39 @@ class StamperTest {
         assertTrue(json.containsKey("session_start"))
         assertTrue(json.containsKey("sdk"))
         assertTrue(json.containsKey("event_timestamp"))
+    }
+
+    /**
+     * The README's stability note lists these names as the stable envelope, and its JSON example shows
+     * them. A field added to or renamed in [Envelope.toJson] fails here: update both places with it.
+     */
+    @OptIn(AutographInternalApi::class)
+    @Test
+    fun envelopeJsonHasExactlyTheFieldsTheReadmeListsAsStable() {
+        val full = createEnvelope(
+            eventId = "e",
+            sessionId = "s",
+            sessionStartEpochMillis = 1,
+            seq = 1,
+            globalSeq = 1,
+            sdk = "autograph/test",
+            eventTimestamp = "1970-01-01T00:00:00Z",
+            schemaVersion = "1",
+            metadata = createEventMetadata(
+                kind = EventKinds.IMPRESSION,
+                impressionMinDurationMs = 500,
+                impressionMinFractionVisible = 0.5,
+                screenViewId = "v",
+            ),
+        ).toJson()
+        assertEquals(
+            setOf(
+                "event_id", "seq", "global_seq", "session_id", "session_start", "sdk", "event_timestamp",
+                "schema_version", "kind", "screen_view_id", "impression",
+            ),
+            full.keys,
+        )
+        assertEquals(setOf("min_duration_ms", "min_fraction_visible"), full.getValue("impression").jsonObject.keys)
     }
 
     @Test
