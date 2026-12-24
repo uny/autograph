@@ -19,7 +19,8 @@
   ([#341](https://github.com/uny/autograph/issues/341)). The owner decided that this gates 1.0
   ([#283](https://github.com/uny/autograph/issues/283#issuecomment-7237435102))
 - **Amended:** 2026-12-24. §2c and §2h cover the Swift protocols an app's own Kotlin framework
-  conforms to ([#345](https://github.com/uny/autograph/issues/345))
+  conforms to, and §4 the opt-out tables two copies of the library share
+  ([#345](https://github.com/uny/autograph/issues/345))
 
 ## Context
 
@@ -729,6 +730,13 @@ on this contract.
 - The measurement covers one Kotlin major (2.2.20 – 2.4.10); klib is not a frozen format.
   `fixtures/klib-diamond/run.sh` re-runs the whole matrix in about a minute — run it on a Kotlin
   bump, rather than assuming this bullet still holds.
+
+- **The iOS opt-out tables are a contract between copies of the library, and no ABI dump shows it.**
+  An app with its own Kotlin framework and the Swift package has two copies of `autograph-uikit` in
+  one process, possibly from different releases. They share their exclusions through two tables in
+  the main thread's dictionary (`ProcessWideRegistry.kt`). Within a major version the keys and the
+  objects stored under them do not change: a copy that stopped reading the old table would capture
+  taps the app excluded, with nothing logged. `ProcessWideRegistryTest` pins both.
 
 ### 5. Removal goes through deprecation, from 1.0 onward
 

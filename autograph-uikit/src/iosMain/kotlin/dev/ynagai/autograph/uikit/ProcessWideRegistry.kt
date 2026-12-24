@@ -19,7 +19,8 @@ import platform.Foundation.create
  *
  * **The key and the table's contents are a contract between library versions.** The two copies can come
  * from different releases. Store only Foundation and UIKit objects, never a Kotlin one (each copy has its
- * own class for it), and give a table with a different layout a new key.
+ * own class for it). If a table ever needs a different layout, give it a new key and keep the old table
+ * working beside it for the rest of the major version (ADR 0001 §4).
  *
  * Main thread only, like the tap pipeline that reads these tables.
  */
