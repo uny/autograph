@@ -8,6 +8,25 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+### Added
+
+- **The Swift products accept captures from an app's own Kotlin framework** ([#345]). The README told a
+  Kotlin Multiplatform app to pass its own `AutographScreenCapture`, `AutographElementCapture` and
+  `SegmentStamper` to `AutographUI` and `AutographSegmentSwift`, but those are different types from
+  `Autograph.xcframework`'s, so it did not compile. The app now declares that its types conform to
+  `AutographScreenCapturing`, `AutographScreenViewing`, `AutographElementCapturing`,
+  `AutographSegmentStamping` and `AutographSegmentStamped`, with empty extensions, and forwards its
+  `SegmentBridge` to `AutographSegmentBridge.connect(stamping:)`. The README's "iOS: with your own Kotlin
+  framework" has the code. Apps that use `Autograph.xcframework`'s types directly change nothing.
+
+### Fixed
+
+- **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
+  capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
+  for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
+  now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
+  dependencies together: an older version on either side does not share them.
+
 ## [0.14.0] - 2026-12-18
 
 ### Removed
@@ -2043,4 +2062,5 @@ Initial release.
 [#299]: https://github.com/uny/autograph/issues/299
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347

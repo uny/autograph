@@ -25,6 +25,12 @@ public extension View {
         environment(\.autographScreenCapture, capture)
     }
 
+    /// ``SwiftUICore/View/autographScreenCapture(_:)`` for a capture from the app's own Kotlin framework.
+    /// See ``AutographScreenCapturing``.
+    func autographScreenCapture<Capture: AutographScreenCapturing>(_ capture: Capture) -> some View {
+        environment(\.autographScreenCapture, capture)
+    }
+
     /// Reports this view as a screen named [name] while it is on screen: a `Screen Viewed` on appear
     /// (carrying the previous screen), a screen frame pushed onto the shared stack so taps under it
     /// carry the screen, and the frame removed on disappear.
@@ -42,11 +48,11 @@ private struct AutographScreenCaptureKey: EnvironmentKey {
     // Deliberately nil, not a no-op capture: a forgotten `.autographScreenCapture(_:)` must be
     // distinguishable from a working one, so `.autographScreen` can warn instead of silently dropping
     // every screen view.
-    static let defaultValue: AutographScreenCapture? = nil
+    static let defaultValue: (any AutographScreenCapturing)? = nil
 }
 
 extension EnvironmentValues {
-    var autographScreenCapture: AutographScreenCapture? {
+    var autographScreenCapture: (any AutographScreenCapturing)? {
         get { self[AutographScreenCaptureKey.self] }
         set { self[AutographScreenCaptureKey.self] = newValue }
     }
@@ -58,7 +64,7 @@ struct AutographScreenModifier: ViewModifier {
     let name: String
 
     @Environment(\.autographScreenCapture) private var capture
-    @State private var view: AutographScreenView?
+    @State private var view: (any AutographScreenViewing)?
 
     func body(content: Content) -> some View {
         content
@@ -95,9 +101,9 @@ private struct ScreenBinding: Equatable {
     let name: String
     let captureID: ObjectIdentifier?
 
-    init(name: String, capture: AutographScreenCapture?) {
+    init(name: String, capture: (any AutographScreenCapturing)?) {
         self.name = name
-        self.captureID = capture.map(ObjectIdentifier.init)
+        self.captureID = capture.map { ObjectIdentifier($0) }
     }
 }
 

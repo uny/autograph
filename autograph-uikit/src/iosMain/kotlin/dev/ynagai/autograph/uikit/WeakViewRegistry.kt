@@ -34,13 +34,11 @@ import platform.UIKit.UIView
  * would be indistinguishable to the table — unregistering one would silently disarm another.
  *
  * **Threading.** Main thread only, like every UIKit API involved.
+ *
+ * @param views the backing table, from [newTable]. An owner that must agree with other copies of this
+ * module in the process passes a [processWideTable].
  */
-internal class WeakViewRegistry {
-
-    private val views = NSMapTable.mapTableWithKeyOptions(
-        keyOptions = NSMapTableWeakMemory or NSMapTableObjectPointerPersonality,
-        valueOptions = NSMapTableStrongMemory,
-    )
+internal class WeakViewRegistry(private val views: NSMapTable = newTable()) {
 
     /** Adds one claim on [view]. Registrations nest: the view stays in the set until the last release. */
     fun register(view: UIView) {
@@ -87,4 +85,11 @@ internal class WeakViewRegistry {
     }
 
     private fun countFor(element: Any): Int = (views.objectForKey(element) as? NSNumber)?.intValue ?: 0
+
+    companion object {
+        fun newTable(): NSMapTable = NSMapTable.mapTableWithKeyOptions(
+            keyOptions = NSMapTableWeakMemory or NSMapTableObjectPointerPersonality,
+            valueOptions = NSMapTableStrongMemory,
+        )
+    }
 }
