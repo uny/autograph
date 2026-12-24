@@ -2,8 +2,8 @@
 
 ## Supported Versions
 
-Autograph is in early development (pre-1.0). Security fixes are made against the
-latest released version only; there is no backport policy yet.
+Security fixes are made against the latest released version only; there is no
+backport policy yet.
 
 ## Reporting a Vulnerability
 
