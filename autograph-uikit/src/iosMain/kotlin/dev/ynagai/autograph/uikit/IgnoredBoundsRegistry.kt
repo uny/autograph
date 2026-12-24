@@ -5,13 +5,13 @@ package dev.ynagai.autograph.uikit
 import dev.ynagai.autograph.AutographInternalApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
-import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSMapTable
 import platform.Foundation.NSMapTableObjectPointerPersonality
 import platform.Foundation.NSMapTableStrongMemory
 import platform.Foundation.NSValue
-import platform.UIKit.CGRectValue
-import platform.UIKit.valueWithCGRect
+import platform.UIKit.UIEdgeInsetsMake
+import platform.UIKit.UIEdgeInsetsValue
+import platform.UIKit.valueWithUIEdgeInsets
 import platform.darwin.NSObject
 
 /**
@@ -34,8 +34,9 @@ import platform.darwin.NSObject
  */
 internal object AutographIgnoredBounds {
 
-    // Maps a registration's token (strong, by pointer) to its rectangle, an `NSValue` holding a `CGRect` in
-    // window pixels. A registration that excludes nothing for now has no entry.
+    // Maps a registration's token (strong, by pointer) to an `NSValue` holding the region's four edges in
+    // window pixels, as a `UIEdgeInsets`. Edges rather than a `CGRect`, whose width and height would turn an
+    // unbounded region into NaN. A registration that excludes nothing for now has no entry.
     private val regions = processWideTable("dev.ynagai.autograph.ignoredBounds") {
         NSMapTable.mapTableWithKeyOptions(
             keyOptions = NSMapTableStrongMemory or NSMapTableObjectPointerPersonality,
@@ -44,12 +45,12 @@ internal object AutographIgnoredBounds {
     }
 
     fun set(token: NSObject, rect: AxRect) {
-        val value = NSValue.valueWithCGRect(
-            CGRectMake(
-                rect.left.toDouble(),
-                rect.top.toDouble(),
-                rect.right.toDouble() - rect.left,
-                rect.bottom.toDouble() - rect.top,
+        val value = NSValue.valueWithUIEdgeInsets(
+            UIEdgeInsetsMake(
+                top = rect.top.toDouble(),
+                left = rect.left.toDouble(),
+                bottom = rect.bottom.toDouble(),
+                right = rect.right.toDouble(),
             ),
         )
         regions.setObject(value, forKey = token)
@@ -64,13 +65,8 @@ internal object AutographIgnoredBounds {
         val rects = regions.objectEnumerator() ?: return false
         while (true) {
             val value = rects.nextObject() as? NSValue ?: return false
-            val rect = value.CGRectValue.useContents {
-                AxRect(
-                    left = origin.x.toFloat(),
-                    top = origin.y.toFloat(),
-                    right = (origin.x + size.width).toFloat(),
-                    bottom = (origin.y + size.height).toFloat(),
-                )
+            val rect = value.UIEdgeInsetsValue.useContents {
+                AxRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
             }
             if (rect.contains(point)) return true
         }

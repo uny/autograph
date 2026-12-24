@@ -1,5 +1,8 @@
+@file:OptIn(BetaInteropApi::class)
+
 package dev.ynagai.autograph.uikit
 
+import kotlinx.cinterop.BetaInteropApi
 import platform.Foundation.NSMapTable
 import platform.Foundation.NSString
 import platform.Foundation.NSThread

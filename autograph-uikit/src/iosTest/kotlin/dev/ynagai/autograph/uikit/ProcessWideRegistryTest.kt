@@ -6,14 +6,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.CoreGraphics.CGRectMake
 import platform.Foundation.NSMapTable
 import platform.Foundation.NSNumber
 import platform.Foundation.NSThread
 import platform.Foundation.NSValue
 import platform.Foundation.numberWithInt
+import platform.UIKit.UIEdgeInsetsMake
 import platform.UIKit.UIView
-import platform.UIKit.valueWithCGRect
+import platform.UIKit.valueWithUIEdgeInsets
 import platform.darwin.NSObject
 
 /**
@@ -42,7 +42,7 @@ class ProcessWideRegistryTest {
         val token = NSObject()
         val regions = table("dev.ynagai.autograph.ignoredBounds")
 
-        regions.setObject(NSValue.valueWithCGRect(CGRectMake(10.0, 10.0, 10.0, 10.0)), forKey = token)
+        regions.setObject(NSValue.valueWithUIEdgeInsets(UIEdgeInsetsMake(top = 10.0, left = 10.0, bottom = 20.0, right = 20.0)), forKey = token)
         assertTrue(AutographIgnoredBounds.contains(point))
         assertFalse(AutographIgnoredBounds.contains(AxPoint(25f, 15f)), "outside the region")
 
@@ -61,12 +61,25 @@ class ProcessWideRegistryTest {
 
         assertEquals(before + 1u, regions.count)
         val stored = regions.objectEnumerator()?.let { rects -> generateSequence { rects.nextObject() }.toList() }.orEmpty()
-        assertTrue(NSValue.valueWithCGRect(CGRectMake(1.0, 2.0, 3.0, 6.0)) in stored)
+        assertTrue(NSValue.valueWithUIEdgeInsets(UIEdgeInsetsMake(top = 2.0, left = 1.0, bottom = 8.0, right = 4.0)) in stored)
         registration.unregister()
         assertEquals(before, regions.count)
 
         registration.update(1f, 2f, 4f, 8f)
         assertEquals(before, regions.count, "an update after unregister must not bring the region back")
+    }
+
+    @Test
+    fun anUnboundedRegionExcludesEveryPoint() {
+        val registration = registerAutographIgnoredBounds()
+        registration.update(
+            left = Float.NEGATIVE_INFINITY,
+            top = Float.NEGATIVE_INFINITY,
+            right = Float.POSITIVE_INFINITY,
+            bottom = Float.POSITIVE_INFINITY,
+        )
+        assertTrue(AutographIgnoredBounds.contains(AxPoint(15f, 15f)))
+        registration.unregister()
     }
 
     @Test
