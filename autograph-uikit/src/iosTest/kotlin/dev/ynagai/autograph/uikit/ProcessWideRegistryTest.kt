@@ -1,6 +1,7 @@
 package dev.ynagai.autograph.uikit
 
 import dev.ynagai.autograph.AutographInternalApi
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -27,12 +28,21 @@ class ProcessWideRegistryTest {
     private fun table(key: String): NSMapTable =
         NSThread.mainThread.threadDictionary.objectForKey(key) as NSMapTable
 
+    /** The tables outlive a test, so a failed assertion must not leave an exclusion for the next one. */
+    @AfterTest
+    fun clearTables() {
+        val tables = NSThread.mainThread.threadDictionary
+        tables.removeObjectForKey("test.table")
+        for (key in listOf("dev.ynagai.autograph.ignoredBounds", "dev.ynagai.autograph.ignoredViews")) {
+            (tables.objectForKey(key) as NSMapTable?)?.removeAllObjects()
+        }
+    }
+
     @Test
     fun theSameKeyGivesTheSameTable() {
         val created = processWideTable("test.table", WeakViewRegistry::newTable)
         created.setObject(NSNumber.numberWithInt(1), forKey = created)
         assertEquals(1uL, processWideTable("test.table") { error("created twice") }.count)
-        NSThread.mainThread.threadDictionary.removeObjectForKey("test.table")
     }
 
     @Test
@@ -79,7 +89,6 @@ class ProcessWideRegistryTest {
             bottom = Float.POSITIVE_INFINITY,
         )
         assertTrue(AutographIgnoredBounds.contains(AxPoint(15f, 15f)))
-        registration.unregister()
     }
 
     @Test
