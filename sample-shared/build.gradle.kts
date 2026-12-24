@@ -25,6 +25,11 @@ kotlin {
     listOf(iosArm64(), iosSimulatorArm64()).forEach {
         it.binaries.framework {
             baseName = "sample_shared"
+            // What the README tells an app with its own framework to export: its captures reach Swift
+            // under their own names, and the sample hands them to the AutographUI product.
+            export(projects.autographCore)
+            export(projects.autographContext)
+            export(projects.autographUikit)
         }
     }
 
@@ -39,8 +44,10 @@ kotlin {
         iosMain.dependencies {
             // The native (non-Compose) tap capture the SwiftUI sample screen exercises. iOS-only, so
             // it cannot live in commonMain alongside the rest.
-            implementation(projects.autographUikit)
-            implementation(projects.autographContext)
+            // `api`, because the framework exports them.
+            api(projects.autographCore)
+            api(projects.autographUikit)
+            api(projects.autographContext)
         }
     }
 }

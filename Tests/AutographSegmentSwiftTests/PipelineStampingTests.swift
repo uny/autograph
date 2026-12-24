@@ -123,6 +123,30 @@ final class PipelineStampingTests: XCTestCase {
         XCTAssertEqual(events[1].seq, 1)
     }
 
+    /// An app with its own Kotlin framework (#345) writes a bridge for that framework's `SegmentBridge` and
+    /// forwards to `AutographSegmentBridge`, passing a stamper that is not an `Autograph.xcframework` type.
+    func testABridgeForwardingFromTheAppsOwnFrameworkStampsEveryEvent() {
+        let own = AutographKt.Autograph { config in
+            config.transport(transport: SegmentTransport(bridge: AppSegmentBridge(analytics: self.analytics)))
+            config.store = InMemorySeqStore()
+        }
+        defer { own.close() }
+        own.track(name: "Forwarded", properties: [:], target: nil)
+        analytics.track(name: "Direct Call")
+
+        let events = capture.events
+        XCTAssertEqual(events.map(\.name), ["Forwarded", "Direct Call"])
+        XCTAssertEqual(events.map(\.seq), [1, 2])
+        for event in events {
+            XCTAssertNotNil(event.eventId)
+            XCTAssertEqual(event.messageId, event.eventId)
+        }
+        XCTAssertEqual(
+            analytics.findAll(pluginType: AutographStampPlugin.self)?.count, 1,
+            "it replaces the plugin of the tracker built in setUp, as connect(stamper:) does"
+        )
+    }
+
     /// Metadata the core hands over (a screen view's id here) is merged into the stamped block.
     func testMetadataIsMergedIntoTheStampedInstrumentation() {
         AutographScreenCapture(tracker: tracker, scopeStack: ScopeStack()).appeared(name: "Detail")
@@ -340,4 +364,40 @@ private final class CapturePlugin: Plugin {
         lock.unlock()
         return event
     }
+}
+
+/// Stands in for the class an app writes against its own framework: the README's forwarding bridge.
+private final class AppSegmentBridge: NSObject, SegmentBridge {
+    private let segment: AutographSegmentBridge
+
+    init(analytics: Analytics) { segment = AutographSegmentBridge(analytics: analytics) }
+
+    func connect(stamper: SegmentStamper) { segment.connect(stamping: AppStamper(stamper)) }
+    func track(name: String, propertiesJson: String, metadataJson: String) {
+        segment.track(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func screen(name: String, propertiesJson: String, metadataJson: String) {
+        segment.screen(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func identify(userId: String, traitsJson: String) { segment.identify(userId: userId, traitsJson: traitsJson) }
+    func flush() { segment.flush() }
+    func reset() { segment.reset() }
+}
+
+private final class AppStamp: AutographSegmentStamped {
+    let eventId: String
+    let instrumentationJson: String
+    init(_ stamp: SegmentStamp) {
+        eventId = stamp.eventId
+        instrumentationJson = stamp.instrumentationJson
+    }
+}
+
+private final class AppStamper: AutographSegmentStamping {
+    private let stamper: SegmentStamper
+    init(_ stamper: SegmentStamper) { self.stamper = stamper }
+    func stamp(eventTimestampMillis: Int64) -> AppStamp? {
+        stamper.stamp(eventTimestampMillis: eventTimestampMillis).map(AppStamp.init)
+    }
+    func stampNow() -> AppStamp? { stamper.stampNow().map(AppStamp.init) }
 }

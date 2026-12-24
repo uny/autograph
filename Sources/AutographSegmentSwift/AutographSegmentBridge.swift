@@ -30,6 +30,13 @@ public final class AutographSegmentBridge: NSObject, SegmentBridge {
     }
 
     public func connect(stamper: SegmentStamper) {
+        connect(stamping: stamper)
+    }
+
+    /// ``connect(stamper:)`` for a stamper from the app's own Kotlin framework. That framework has its
+    /// own `SegmentBridge` protocol, which this class does not conform to; the app writes a class that
+    /// does, and forwards each call here. See ``AutographSegmentStamping``.
+    public func connect<Stamper: AutographSegmentStamping>(stamping stamper: Stamper) {
         // One stamping plugin per Analytics: the last tracker connected owns the sequence. A second
         // plugin behind the first would never stamp (the first marks every event), so its tracker's
         // reset() would rotate a session no event uses.
@@ -84,9 +91,9 @@ final class AutographStampPlugin: Plugin {
     let type: PluginType = .before
     weak var analytics: Analytics?
 
-    private let stamper: SegmentStamper
+    private let stamper: any AutographSegmentStamping
 
-    init(stamper: SegmentStamper) {
+    init(stamper: any AutographSegmentStamping) {
         self.stamper = stamper
     }
 
@@ -97,7 +104,7 @@ final class AutographStampPlugin: Plugin {
         // Stricter than Android's "any instrumentation block": a block without an event_id is not a stamp.
         if existing?["event_id"] is String { return event }
 
-        let stamp: SegmentStamp?
+        let stamp: (any AutographSegmentStamped)?
         if let millis = EnvelopeStamp.epochMillis(event.timestamp) {
             stamp = stamper.stamp(eventTimestampMillis: millis)
         } else {
