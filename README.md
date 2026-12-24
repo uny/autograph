@@ -533,7 +533,7 @@ Every event now carries — this shape is the stable envelope contract described
     "event_id": "0197c9a1-…",   // UUIDv7, also used as messageId
     "session_id": "0197c99f-…",
     "session_start": 1783585920000,
-    "seq": 42,                   // gap ⇒ an event was lost — PerSession (the default) or Both
+    "seq": 42,                   // gap ⇒ an event was lost, see below — PerSession (the default) or Both
     "global_seq": 1337,          // the same for the device's lifetime — PerDevice or Both, omitted otherwise
     "sdk": "autograph/0.1.0",
     "event_timestamp": "2026-07-11T09:12:03.456Z", // captured at call time, not the transport's own
@@ -547,6 +547,10 @@ Every event now carries — this shape is the stable envelope contract described
   }
 }
 ```
+
+A gap in `seq` or `global_seq` means a lost event under the default `SeqPersistence.EveryEvent`. With
+`SeqPersistence.Chunked`, a restart resumes at the next chunk boundary, so it can also skip numbers
+that were never assigned.
 
 `screen_view_id` ties an event to one visit of a screen: a new id for every `Screen Viewed` the
 library emits, carried by that screen view and by the events the library records while the screen is
