@@ -5,8 +5,8 @@ Thanks for considering a contribution to Autograph.
 ## Before you start
 
 For anything beyond a small fix, please open an issue first to discuss the change.
-This project is in early development and APIs are still moving, so it helps to align
-on direction before investing time in a PR.
+The public API is under a compatibility guarantee (see "Changing public API" below), so it
+helps to align on direction before investing time in a PR.
 
 ## Development
 

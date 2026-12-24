@@ -48,31 +48,41 @@ the battle-tested SDK underneath. The first adapter targets
 [Segment](https://segment.com) (`analytics-kotlin` / `analytics-swift`); the transport
 SPI is vendor-neutral.
 
-> **Status: early development.** APIs are unstable. Artifacts are published to Maven
-> Central (group `dev.ynagai.autograph`) starting with `v0.1.0`.
->
-> **Exception — the envelope is stable now.** The fields stamped under
-> `context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
-> `global_seq`, `session_id`, `session_start`, `sdk`, `event_timestamp`, `schema_version`,
-> `kind`, `screen_view_id`, `impression` — and that object's top-level shape follow semver: no
-> renames or type changes without a major version bump. Their meaning is part of that contract too: `event_timestamp` is when the
-> event was fired — the `track`/`screen`/`identify` call for Autograph's events, and the vendor
-> SDK's own creation time for an event it generates itself (e.g. Segment's `Application Backgrounded`)
-> — not the later moment a transport's pipeline got
-> round to stamping it. A third-party transport that stamps in its own pipeline meets this by passing
-> the event's creation time to `EnvelopeSource.stamp(eventTimestampMillis)`. One known exception: on
-> Android, an event fired before Segment has loaded its settings is held and replayed by Segment,
-> which re-times it, so for that cold-start window `event_timestamp` (like Segment's own
-> `timestamp`) is the replay time. analytics-swift keeps the original time across its replay, so iOS
-> has no such window. The envelope is the part of Autograph that gets persisted into a
-> downstream analytics pipeline, so it's safe to build dashboards, data-quality checks, and schema
-> migrations on top of today — everything else (Compose APIs, autocapture config, validator
-> shape, transport adapters) remains unstable under the
-> banner above.
->
-> How the Kotlin API will be allowed to change once it *does* stabilize — which artifacts get a
-> SemVer ABI guarantee, and what may be added to each public type without a major bump — is
-> settled in [ADR 0001](docs/adr/0001-public-api-evolution.md).
+Artifacts are published to Maven Central (group `dev.ynagai.autograph`) and, for iOS, as a Swift
+package from this repository.
+
+## Stability
+
+From 1.0.0 the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html), and each
+artifact states what that covers:
+
+| Artifact | Guarantee within a major version |
+|:--|:--|
+| `autograph-core`, `autograph-context` | **SemVer ABI stable.** Binary-compatible. |
+| `autograph-compose`, `autograph-uikit`, `autograph-android`, `autograph-segment` | **Stable API, constrained toolchain.** The same source and binary rules, but each is bounded by a dependency it does not control: the Compose compiler, the iOS SDK / Xcode, the Android SDK and AGP, and the Segment SDK, respectively. A major bump in one of those may force a break. |
+| `AutographUI`, `AutographSegmentSwift` (Swift package products) | **Stable API, constrained toolchain, for Swift source only.** Swift code that compiles against one minor version compiles against the next. SwiftPM builds both from source inside your app, so there is no binary to keep compatible. Bounded by SwiftUI and Xcode, and by analytics-swift 1.x, respectively. |
+| `autograph-test`, `autograph-schema` | **Best effort.** Source-compatible where practical, with no ABI guarantee: a test transport and a code generator, not code your release depends on. |
+
+For the Kotlin/Native artifacts the guarantee covers Swift source as well as binary compatibility.
+Declarations marked `@AutographInternalApi` are outside every tier and may change in a patch release.
+[ADR 0001](docs/adr/0001-public-api-evolution.md) has the full rules: what may be added to each public
+type, how a declaration is deprecated and removed, and which surfaces are checked mechanically.
+
+**The envelope is stable too, separately from the API.** The fields stamped under
+`context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
+`global_seq`, `session_id`, `session_start`, `sdk`, `event_timestamp`, `schema_version`,
+`kind`, `screen_view_id`, `impression` — and that object's top-level shape follow semver: no
+renames or type changes without a major version bump. Their meaning is part of that contract:
+`event_timestamp` is when the event was fired — the `track`/`screen`/`identify` call for Autograph's
+events, and the vendor SDK's own creation time for an event it generates itself (e.g. Segment's
+`Application Backgrounded`) — not the later moment a transport's pipeline got round to stamping it. A
+third-party transport that stamps in its own pipeline meets this by passing the event's creation time
+to `EnvelopeSource.stamp(eventTimestampMillis)`. One known exception: on Android, an event fired
+before Segment has loaded its settings is held and replayed by Segment, which re-times it, so for that
+cold-start window `event_timestamp` (like Segment's own `timestamp`) is the replay time.
+analytics-swift keeps the original time across its replay, so iOS has no such window. The envelope is
+the part of Autograph that gets persisted into a downstream analytics pipeline, so it's safe to build
+dashboards, data-quality checks, and schema migrations on top of it.
 
 ## Modules
 
@@ -100,7 +110,7 @@ val tracker = Autograph {
 ```
 
 ```swift
-// iOS — add `.package(url: "https://github.com/uny/autograph.git", from: "0.1.0")` as a SwiftPM
+// iOS — add `.package(url: "https://github.com/uny/autograph.git", from: "1.0.0")` as a SwiftPM
 // dependency (AutographSegmentSwift product), then:
 let analytics = Analytics(configuration: Configuration(writeKey: "WRITE_KEY"))
 let bridge = AutographSegmentBridge(analytics: analytics)

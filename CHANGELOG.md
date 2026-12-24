@@ -1,12 +1,36 @@
 # Changelog
 
 All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0. The stability each
-artifact commits to before then is spelled out in [ADR 0001](docs/adr/0001-public-api-evolution.md);
-the `context.instrumentation` envelope is already semver-stable (see the README).
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and from 1.0.0 the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html). What each artifact guarantees is in the
+README's Stability section and in [ADR 0001](docs/adr/0001-public-api-evolution.md).
 
 ## [Unreleased]
+
+The first stable release. From here on, a breaking change to a stable artifact waits for 2.0.
+
+### Stability
+
+What each artifact guarantees within 1.x ([#283], [ADR 0001](docs/adr/0001-public-api-evolution.md) §1):
+
+- **`autograph-core`, `autograph-context`**: SemVer ABI stable. Binary-compatible.
+- **`autograph-compose`, `autograph-uikit`, `autograph-android`, `autograph-segment`**: stable API,
+  constrained toolchain. The same source and binary rules, but a major bump of a dependency they do
+  not control may force a break: the Compose compiler, the iOS SDK / Xcode, the Android SDK and AGP,
+  and the Segment SDK, respectively.
+- **`AutographUI`, `AutographSegmentSwift`** (Swift package products): stable API, constrained
+  toolchain, for Swift source only. Swift code that compiles against one minor version compiles
+  against the next. They are bounded by SwiftUI and Xcode, and by analytics-swift 1.x, respectively.
+- **`autograph-test`, `autograph-schema`**: source-compatible on a best-effort basis, with no ABI
+  guarantee.
+- For the Kotlin/Native artifacts, the guarantee covers Swift source as well as binary
+  compatibility. Declarations marked `@AutographInternalApi` are outside it.
+- The `context.instrumentation` envelope keeps its own guarantee, unchanged: no field is renamed or
+  changes type within a major version.
+
+**Kotlin floor.** 1.0 needs Kotlin 2.3 or later. During 1.x, a **minor** release may raise that floor
+when the library needs a newer line: a fix that needs Kotlin 2.4, or the Compose Multiplatform or AGP
+baselines this library tracks moving to 2.4 themselves. The release that raises it says so here.
 
 ## [0.14.0] - 2026-12-18
 
