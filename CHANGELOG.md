@@ -8,6 +8,13 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+### Changed
+
+- **A deprecated API keeps compiling until the major release that removes it** ([#345]). ADR 0001 §5
+  used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which would have
+  broken builds inside a major version. A deprecation now stays at `WARNING` for at least two minor
+  releases. Nothing is deprecated today.
+
 ## [0.14.0] - 2026-12-18
 
 ### Removed
@@ -2043,4 +2050,5 @@ Initial release.
 [#299]: https://github.com/uny/autograph/issues/299
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
