@@ -26,6 +26,15 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
   now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
   dependencies together: an older version on either side does not share them.
+- **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
+  reports from `.autographScreen(_:)`:
+  - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
+    carried the same late name.
+  - After a new capture was passed to `.autographScreenCapture(_:)`, for example on logout, the screen
+    view went to the old tracker and the new one got nothing.
+  - Either change on a screen covered by a `NavigationStack` push reported that screen as viewed, and a
+    new name also took over the taps of the screen on top. A covered screen is now reported when it is
+    shown again.
 
 ## [0.14.0] - 2026-12-18
 
@@ -2064,3 +2073,4 @@ Initial release.
 [#305]: https://github.com/uny/autograph/issues/305
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
+[#355]: https://github.com/uny/autograph/pull/355
