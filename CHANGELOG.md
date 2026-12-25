@@ -8,6 +8,18 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+### Changed
+
+- **Six members of `ScopeStack` and `AmbientContext` are now `@AutographInternalApi`** ([#357]):
+  `ScopeStack.pushSurface`, `reparent`, `setScreenMasked`, both `setActive` overloads, and
+  `AmbientContext.screenMasked`. They drive Autograph's own screen and tap captures and are not a
+  supported API. Kotlin code that calls them stops compiling, with no deprecation window (ADR 0001
+  §5's pre-1.0 rule). Declare context with `push`, `update` and `remove` instead: push a frame when a
+  surface comes on display and remove it when it leaves. There is no replacement for keeping an
+  inactive frame's position or for masking a screen. If you need one of them, open an issue. Code
+  already compiled keeps running, and Swift still sees these members, but they may change in any
+  release. This is part of settling the public API for 1.0 ([#283]).
+
 ## [0.14.0] - 2026-12-18
 
 ### Removed
@@ -2044,3 +2056,4 @@ Initial release.
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
 [#347]: https://github.com/uny/autograph/issues/347
+[#357]: https://github.com/uny/autograph/pull/357

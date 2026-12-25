@@ -18,6 +18,12 @@
 - **Amended:** 2026-11-28. §1: CI runs the Swift API digester on every PR
   ([#341](https://github.com/uny/autograph/issues/341)). The owner decided that this gates 1.0
   ([#283](https://github.com/uny/autograph/issues/283#issuecomment-7237435102))
+- **Amended:** 2026-12-25. §2h lists the members of `ScopeStack` and `AmbientContext` that are
+  `@AutographInternalApi` while their type stays public
+  ([#357](https://github.com/uny/autograph/pull/357)). Decided by the owner on 2026-12-25. Reason:
+  they are the switches Autograph's own capture pipelines drive, the README never tells an app to
+  call them, and freezing them would fix the pipelines' internals for all of 1.x. Making one public again
+  is additive, so this can be revisited in any minor release if an app needs one.
 
 ## Context
 
@@ -397,7 +403,8 @@ removed: removing it would export the same trap. Revisit this when the 1.0 Swift
 #### 2h. Every public declaration, by artifact
 
 This is the 1.0 baseline, taken from `main` after 0.13.0. A row names a top-level declaration, or
-a nested type with its parent's name. Members are not listed: a member follows its type's category.
+a nested type with its parent's name. Members are not listed: a member follows its type's category,
+unless it is `@AutographInternalApi` itself, in which case the type's row names it.
 An overloaded function or a function declared once per platform has one row. In the category
 column, *entry* means the stateless entry points at the end of §2f, and *internal* means
 `@AutographInternalApi`, which is outside every tier (§1). *Undumped* marks a declaration that no
@@ -452,10 +459,10 @@ ABI dump covers, so review enforces it (§1).
 
 | Declaration | Category |
 |:--|:--|
-| `AmbientContext` | 2a |
+| `AmbientContext` | 2a; `screenMasked` is internal |
 | `DEFAULT_AUTOCAPTURE_EVENT_NAME` | entry |
 | `ScopeHandle` | 2a |
-| `ScopeStack` | 2f |
+| `ScopeStack` | 2f; `pushSurface`, `reparent`, `setScreenMasked` and `setActive` (both overloads) are internal |
 | `ScreenHistory` | 2f |
 | `continueScreenVisit` | internal |
 | `emitScreenView` | internal |
