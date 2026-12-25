@@ -59,29 +59,43 @@ struct AutographScreenModifier: ViewModifier {
 
     @Environment(\.autographScreenCapture) private var capture
     @State private var view: AutographScreenView?
+    // Between onAppear and onDisappear. Not the same as `view != nil`: a screen that appeared without a
+    // capture has no `view`, and still has to be reported once it gets one.
+    @State private var isShown = false
 
     func body(content: Content) -> some View {
         content
-            .onAppear { activate() }
-            .onDisappear { deactivate() }
+            .onAppear {
+                isShown = true
+                activate(ScreenBinding(name: name, capture: capture))
+            }
+            .onDisappear {
+                isShown = false
+                deactivate()
+            }
             // The name or the capture can change while this view keeps its identity (a reused row, a
             // provider swapped on logout). SwiftUI does not re-run onAppear for that, so reconcile
             // here: retire the old frame and report the new one. Keyed on both, folded into one value.
-            .onChange(of: ScreenBinding(name: name, capture: capture)) { _ in
+            // Use the value handed in: the closure belongs to the body from before the change, so its
+            // own `name` and `capture` are still the old ones. It also runs for a screen that is mounted
+            // but covered (under a `NavigationStack` push), which nobody is viewing: that one is
+            // reported by its next onAppear.
+            .onChange(of: ScreenBinding(name: name, capture: capture)) { changed in
+                guard isShown else { return }
                 deactivate()
-                activate()
+                activate(changed)
             }
     }
 
-    private func activate() {
+    private func activate(_ binding: ScreenBinding) {
         // Idempotent: a second onAppear with no onDisappear in between (SwiftUI can do this) must not
         // push a second frame.
         guard view == nil else { return }
-        guard let capture else {
-            AutographScreenDiagnostics.missingCapture(name)
+        guard let capture = binding.capture else {
+            AutographScreenDiagnostics.missingCapture(binding.name)
             return
         }
-        view = capture.appeared(name: name)
+        view = capture.appeared(name: binding.name)
     }
 
     private func deactivate() {
@@ -90,14 +104,13 @@ struct AutographScreenModifier: ViewModifier {
     }
 }
 
-/// Equatable key so `onChange` fires when either the name or the capture *instance* changes.
+/// What a screen reports, and the key `onChange` fires on: the name or the capture *instance* changed.
 private struct ScreenBinding: Equatable {
     let name: String
-    let captureID: ObjectIdentifier?
+    let capture: AutographScreenCapture?
 
-    init(name: String, capture: AutographScreenCapture?) {
-        self.name = name
-        self.captureID = capture.map(ObjectIdentifier.init)
+    static func == (lhs: ScreenBinding, rhs: ScreenBinding) -> Bool {
+        lhs.name == rhs.name && lhs.capture === rhs.capture
     }
 }
 
