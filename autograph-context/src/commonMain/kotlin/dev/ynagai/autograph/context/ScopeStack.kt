@@ -1,5 +1,6 @@
 package dev.ynagai.autograph.context
 
+import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.EmptyJsonObject
 import dev.ynagai.autograph.EventId
 import dev.ynagai.autograph.EventIdGenerator
@@ -34,14 +35,19 @@ import kotlinx.serialization.json.JsonPrimitive
  * same context and share one `previous_screen` chain. That stack is then yours to replace when the
  * tracker is — the provider will not swap a caller-supplied stack out from under the native side.
  *
- * **Threading.** [push], [pushSurface], [update], [reparent], [remove],
- * [setScreenMasked], [setActive] and the origin-taking [current] must be called from the main
- * thread ([push], [pushSurface] and [remove] mutate the frame list; the others mutate
- * a frame's contents and republish the snapshot, or read the list as it stands). The no-argument
+ * **Threading.** [push], [update], [remove] and the origin-taking [current] must be called from the
+ * main thread, and so must the members marked `@AutographInternalApi`: they mutate the frame list or
+ * a frame and republish the snapshot, or read the list as it stands. The no-argument
  * [current] is lock-free and safe from any thread: it returns an immutable snapshot that is
  * republished atomically on every mutation, so a background reader always sees a whole,
  * consistent context — never a half-applied one. The unit is the call: a change that takes two
- * calls publishes the snapshot in between (see [setScreenMasked] and [reparent]).
+ * calls publishes the snapshot in between.
+ *
+ * **Boundaries, masks, the active switch and re-parenting belong to Autograph's own capture
+ * pipelines.** [pushSurface], [setScreenMasked], [setActive] and [reparent] are
+ * `@AutographInternalApi`: public only because `autograph-compose` and `autograph-android` drive them
+ * from other modules, and not a supported API for library users. An app declares its context with
+ * [push], [update] and [remove].
  */
 public class ScopeStack {
 
@@ -96,7 +102,7 @@ public class ScopeStack {
      * (siblings mounted at once — a list's rows, split-pane, a sheet over content) are ambiguous, and
      * [current] then drops *those* rather than guessing between them, keeping whatever encloses them
      * all — a route scope above ambiguous rows still attributes (see [resolveScope]). Pass the
-     * [ScopeHandle] of the enclosing frame (and [reparent] to move it later); `null` (the default)
+     * [ScopeHandle] of the enclosing frame; `null` (the default)
      * marks a root — its own tree, an ambiguous *sibling* of anything nested under another root, not
      * an ancestor of it; app-wide context belongs on the tracker, as
      * [dev.ynagai.autograph.DefaultProperties], not on this stack. Lineage is
@@ -138,7 +144,11 @@ public class ScopeStack {
      *
      * Being a boundary is static for the life of the frame; [update] revises the contents and
      * [reparent] the parent link, never the kind.
+     *
+     * `@AutographInternalApi`: public only so `autograph-android` can push the frames of the surfaces it
+     * captures. Not a supported API for library users.
      */
+    @AutographInternalApi
     public fun pushSurface(
         scope: Map<String, JsonElement> = EmptyJsonObject,
         screen: String? = null,
@@ -169,18 +179,8 @@ public class ScopeStack {
      * The arguments are replaced, not merged: omitting one clears it. Changing [screen] also ends the
      * frame's visit ([AmbientContext.screenViewId]); an unchanged one, or a new [section], keeps it.
      *
-     * This revises scope/screen/section only. It never changes the frame's parent link ([reparent]),
-     * whether it is masked ([setScreenMasked]) or whether it is active ([setActive]) — a pipeline
-     * revising what a frame says must not move it to another lineage or flip either switch by
-     * accident. Note the consequence while a frame is masked: a [screen] written here is
-     * stored but does not resolve until the mask is lifted, because the mask wins in [recompute].
-     *
-     * **To un-mask, use [setScreenMasked]; [remove] + [push] is not a way to.** Re-pushing is the very
-     * thing the paragraph above rules out: the replacement lands at the end of the list, so a
-     * container that un-masked this way would out-rank the inner frames its own content is still
-     * holding — measured, `screen` went to the container while its `Detail` content was on display.
-     * It also strands anything pushed with `parent =` the removed frame on a dangling link, which
-     * drops that subtree's scope entirely (`{container, child}` became `{}`).
+     * This revises scope/screen/section only. It never changes the frame's parent, nor the switches
+     * Autograph's own pipelines set on their frames ([setScreenMasked], [setActive]).
      */
     public fun update(
         handle: ScopeHandle,
@@ -225,7 +225,11 @@ public class ScopeStack {
      *
      * A no-op (and no snapshot churn) if the link is unchanged, the handle was already removed, or it
      * belongs to another stack.
+     *
+     * `@AutographInternalApi`: public only so `autograph-compose` and `autograph-android` can relink
+     * their frames. Not a supported API for library users.
      */
+    @AutographInternalApi
     public fun reparent(handle: ScopeHandle, parent: ScopeHandle?) {
         val frame = handle.frame
         if (frames.none { it === frame }) return
@@ -276,6 +280,15 @@ public class ScopeStack {
      * change the answer is the surface itself: a container that stops hosting the content that named
      * its screens, and names its own again.
      *
+     * While a frame is masked, a [screen][push] written by [update] is stored but does not resolve
+     * until the mask is lifted, because the mask wins in [recompute].
+     *
+     * **[remove] + [push] is not a way to un-mask.** The replacement lands at the end of the list, so a
+     * container that un-masked this way would out-rank the inner frames its own content is still
+     * holding — measured, `screen` went to the container while its `Detail` content was on display.
+     * It also strands anything pushed with `parent =` the removed frame on a dangling link, which
+     * drops that subtree's scope entirely (`{container, child}` became `{}`).
+     *
      * Changing both what a frame names and whether it masks takes two calls, each publishing a
      * snapshot. Order them so that the one in between is still true of the frame: to go from masking
      * to naming, [update] the screen first and lift the mask second (the intermediate snapshot still
@@ -285,7 +298,11 @@ public class ScopeStack {
      *
      * A no-op (and no snapshot churn) if the frame already has that value, was already removed, or
      * belongs to another stack. Never changes whether the frame is active.
+     *
+     * `@AutographInternalApi`: public only so `autograph-android` can mask the surfaces it captures. Not
+     * a supported API for library users.
      */
+    @AutographInternalApi
     public fun setScreenMasked(handle: ScopeHandle, masked: Boolean) {
         val frame = handle.frame
         if (frames.none { it === frame } || frame.maskScreen == masked) return
@@ -313,7 +330,11 @@ public class ScopeStack {
      *
      * Handles that were already removed, or belong to another stack, are skipped. Passing a value the
      * frame already has is a no-op and republishes nothing.
+     *
+     * `@AutographInternalApi`: public only so `autograph-compose` and `autograph-android` can switch
+     * their frames. Not a supported API for library users.
      */
+    @AutographInternalApi
     public fun setActive(handle: ScopeHandle, active: Boolean) {
         val frame = handle.frame
         if (frames.none { it === frame } || frame.active == active) return
@@ -335,10 +356,13 @@ public class ScopeStack {
      * Takes a [List] rather than the wider `Collection` it only needs, because this class is exported
      * into the Swift-facing `Autograph.xcframework` and Kotlin/Native maps only [List]/[Set]/[Map] to
      * an Objective-C collection. A `Collection` parameter degrades to an untyped `id`, i.e. `Any` in
-     * Swift — so `setActive(handles: "oops", active: false)` would compile — and `autograph-context`
-     * is SemVer-ABI-stable ([ADR 0001](../../../../../../../../docs/adr/0001-public-api-evolution.md) §1), so narrowing it
-     * afterwards would need a major bump. Measured in the generated header, both before and after.
+     * Swift — so `setActive(handles: "oops", active: false)` would compile. Measured in the generated
+     * header, both before and after. `@AutographInternalApi` does not change that: Swift still sees this.
+     *
+     * `@AutographInternalApi` for the same reason as the single-frame overload. Not a supported API for
+     * library users.
      */
+    @AutographInternalApi
     public fun setActive(handles: List<ScopeHandle>, active: Boolean) {
         var changed = false
         for (handle in handles) {
@@ -416,6 +440,11 @@ public class ScopeStack {
      * transitions (a Compose `Crossfade`, an iOS interactive-pop that the user cancels) do not
      * guarantee frames leave in push order, so a positional pop would remove the wrong one.
      * Removing a handle that was already removed, or one from another stack, is a no-op.
+     *
+     * Frames pushed with this one as their `parent` stay on the stack and keep pointing at it. Pushing
+     * the same contents again makes a *new* frame, which they are not nested in, so both sides become
+     * ambiguous and [current] drops their scope. Remove the nested frames too, and push them again
+     * under the new handle.
      */
     public fun remove(handle: ScopeHandle) {
         if (frames.remove(handle.frame)) {
@@ -432,7 +461,8 @@ public class ScopeStack {
      * origin instead, which is what stops a declaration on one surface from attributing an event on
      * another.
      *
-     * [setActive] takes a frame out of this answer **together with everything nested under it**: a
+     * A surface that goes off display leaves this answer **together with everything nested under it**
+     * (Autograph's pipelines switch its frame off, [setActive]): a
      * surface off display takes what is inside it off display too, so a screen declared in a
      * composition inside a demoted pager page or a paused Activity — a `TrackedScreen` — is absent
      * here for as long as its surface is, and so is a frame pushed under that surface while it is
@@ -453,10 +483,11 @@ public class ScopeStack {
      *
      * Three sets of frames take part, and only those:
      * - the **lineage** of [origin] — itself and every frame it is nested in, following the parent
-     *   links declared at [push] / [reparent] — so a screen named by the surface hosting the origin,
+     *   links declared at [push] — so a screen named by the surface hosting the origin,
      *   or a mask raised by it, applies;
-     * - the **subtree** beneath [origin], stopping at (and excluding) any frame pushed with
-     *   [pushSurface] together with everything under it. What the origin's own pipeline could not
+     * - the **subtree** beneath [origin], stopping at (and excluding) any **boundary** — a frame a
+     *   native capture pushed for a surface of its own ([pushSurface]) — together with everything
+     *   under it. What the origin's own pipeline could not
      *   localize further — the `TrackedScreen`s inside a composition — still applies, and what it
      *   could — a surface nested inside the origin, which the pipeline has established the event is
      *   not in — does not; and
@@ -467,7 +498,7 @@ public class ScopeStack {
      *   rule, so it does not make that scope app-wide ([dev.ynagai.autograph.DefaultProperties] does).
      *   A boundary-free stack therefore resolves with the same *members* with or without an origin
      *   — except what is nested under an inactive frame of another surface, see below — (and
-     *   in the same order, unless a frame was reparented under one pushed after it — see the ranking
+     *   in the same order, unless a frame ended up nested under one pushed after it — see the ranking
      *   below).
      *
      * Everything else is out, and that is the point: a sibling surface's declaration, or its mask,
@@ -480,7 +511,7 @@ public class ScopeStack {
      * resume), and insertion order alone would let that late mask blank the `TrackedScreen` inside
      * it; ranking the container where its earliest nested survivor ranks keeps the content winning,
      * as it did before the surface was adopted, while a root the app pushed by hand still ranks
-     * where it was pushed. [setScreenMasked] and [resolveScope] then apply exactly as in [current]: a mask
+     * where it was pushed. Masks ([setScreenMasked]) and [resolveScope] then apply exactly as in [current]: a mask
      * raised on the lineage clears the screen beneath it, content pushed after it inside the same
      * surface still wins, and a subtree that branches is ambiguous just as it is ambiently. The
      * active bit reaches down the lineage here too — a frame nested under an inactive frame is out —
@@ -762,8 +793,8 @@ internal enum class FrameKind {
 }
 
 /**
- * An opaque token identifying a pushed frame, for [ScopeStack.update], [ScopeStack.reparent],
- * [ScopeStack.remove], [ScopeStack.setScreenMasked] and [ScopeStack.setActive].
+ * An opaque token identifying a pushed frame: pass it to [ScopeStack.update], [ScopeStack.remove] and
+ * the origin-taking [ScopeStack.current], or as the `parent` of a [ScopeStack.push].
  */
 public class ScopeHandle internal constructor(internal val frame: ScopeFrame)
 
@@ -780,7 +811,7 @@ public class AmbientContext internal constructor(
      * surface on display *asserts* it has no screen, rather than simply never having named one.
      *
      * Both cases read as `screen == null`, and Autograph's own pipelines treat them the same way:
-     * they report no screen, and never substitute one from elsewhere. The distinction is published
+     * they report no screen, and never substitute one from elsewhere. The distinction is kept
      * for a pipeline that holds a screen name from another source and has to decide whether the
      * silence is an absence it may fill or an assertion it must respect — a mask is the latter, and
      * filling it reinstates the screen the user just left ([ScopeStack.setScreenMasked]).
@@ -790,7 +821,11 @@ public class AmbientContext internal constructor(
      * gone. History records what has been *seen* and outlives it by design, so it cannot answer what
      * is on display, masked or not — every declaration in `autograph-compose` pushes a frame instead
      * (`TrackedScreen`, a bare `TrackScreenView`, and `NavController.TrackScreenViews` all do).
+     *
+     * `@AutographInternalApi`: it reports the mask, which only Autograph's own pipelines raise. Not a
+     * supported API for library users.
      */
+    @property:AutographInternalApi
     public val screenMasked: Boolean,
     /**
      * The visit of [screen] this context belongs to (#242): the id the `Screen Viewed` that started
