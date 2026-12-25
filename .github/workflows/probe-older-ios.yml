@@ -1,0 +1,73 @@
+# Temporary: measures #359 on older iOS simulators. Lives only on this branch and is never merged.
+name: Probe older iOS
+
+on:
+  push:
+    branches: [probe/older-ios-simulators]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-older-ios
+  cancel-in-progress: true
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+      - name: Build Autograph.xcframework
+        run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework --stacktrace
+      - name: Build both test suites
+        run: |
+          xcodebuild build-for-testing -quiet -scheme Autograph-Package -destination "generic/platform=iOS Simulator" -derivedDataPath dd-pkg ARCHS=arm64
+          xcodebuild build-for-testing -quiet -project sample-ios/iosApp.xcodeproj -scheme iosApp -destination "generic/platform=iOS Simulator" -derivedDataPath dd-app ARCHS=arm64
+          tar -czf products.tgz dd-pkg/Build/Products dd-app/Build/Products
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: products
+          path: products.tgz
+          retention-days: 1
+
+  test:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        ios: ['18.6', '17.5', '16.4', '15.5']
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: products
+      - name: Get the simulator
+        env:
+          IOS: ${{ matrix.ios }}
+        run: |
+          tar -xzf products.tgz
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS/./-}"
+          if ! xcrun simctl list runtimes | grep -q "$runtime"; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS" | tail -3
+          fi
+          xcrun simctl list runtimes
+          udid=$(xcrun simctl create probe com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+      - name: Swift package tests
+        run: xcodebuild test-without-building -xctestrun dd-pkg/Build/Products/*.xctestrun -destination "id=$UDID"
+      - name: SwiftUI screen UI tests
+        if: ${{ !cancelled() && env.UDID != '' }}
+        run: xcodebuild test-without-building -xctestrun dd-app/Build/Products/*.xctestrun -destination "id=$UDID" -only-testing:iosAppUITests/SwiftUIScreensUITests
