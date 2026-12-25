@@ -115,6 +115,9 @@ jobs:
       - name: Test the Swift API check
         run: .github/scripts/check-swift-api.test.sh
 
+      - name: Test the xcframework version check
+        run: .github/scripts/check-xcframework-version.test.sh
+
   library:
     name: library
     runs-on: macos-latest
@@ -179,6 +182,11 @@ jobs:
       # a dead pin is invisible here until the default next moves.
       - name: Check the iOS floor against Package.swift
         run: .github/scripts/check-ios-floor.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework
+
+      # The release workflows run this with the version being released. Here it proves, on a real
+      # framework, that the script still finds the string a build without -Pversion carries.
+      - name: Check the version the framework reports
+        run: .github/scripts/check-xcframework-version.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework 0.0.0-SNAPSHOT
 
       - name: Test the Swift package (AutographSegmentSwift + AutographUI)
         run: |

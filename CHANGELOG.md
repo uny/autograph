@@ -8,6 +8,14 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+### Fixed
+
+- **iOS: `Autograph.xcframework` reports its own version** ([#356]). The published 0.14.0 framework put
+  `autograph/0.0.0-SNAPSHOT` in the envelope's `sdk` field, because the release built it without the
+  version. Releases since 0.3.0 ran the same build command. The Maven artifacts were right. **If you drop
+  development traffic by that value, you also drop real events** from iOS apps on the Swift package:
+  tell the two apart by the app's own version instead.
+
 ## [0.14.0] - 2026-12-18
 
 ### Removed
@@ -2044,3 +2052,4 @@ Initial release.
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
 [#347]: https://github.com/uny/autograph/issues/347
+[#356]: https://github.com/uny/autograph/pull/356
