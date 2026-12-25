@@ -12,8 +12,9 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 - **iOS: `Autograph.xcframework` reports its own version** ([#356]). The published 0.14.0 framework put
   `autograph/0.0.0-SNAPSHOT` in the envelope's `sdk` field, because the release built it without the
-  version. The Maven artifacts were right. Rows an iOS app sent through the 0.14.0 Swift package can
-  only be told apart by that marker, so filter on it if you exclude development builds by `sdk`.
+  version. Releases since 0.3.0 ran the same build command. The Maven artifacts were right. **If you drop
+  development traffic by that value, you also drop real events** from iOS apps on the Swift package:
+  tell the two apart by the app's own version instead.
 
 ## [0.14.0] - 2026-12-18
 
