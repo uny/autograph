@@ -440,6 +440,11 @@ public class ScopeStack {
      * transitions (a Compose `Crossfade`, an iOS interactive-pop that the user cancels) do not
      * guarantee frames leave in push order, so a positional pop would remove the wrong one.
      * Removing a handle that was already removed, or one from another stack, is a no-op.
+     *
+     * Frames pushed with this one as their `parent` stay on the stack and keep pointing at it. Pushing
+     * the same contents again makes a *new* frame, which they are not nested in, so both sides become
+     * ambiguous and [current] drops their scope. Remove the nested frames too, and push them again
+     * under the new handle.
      */
     public fun remove(handle: ScopeHandle) {
         if (frames.remove(handle.frame)) {

@@ -15,7 +15,9 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   `AmbientContext.screenMasked`. They drive Autograph's own screen and tap captures and are not a
   supported API. Kotlin code that calls them stops compiling, with no deprecation window (ADR 0001
   §5's pre-1.0 rule). Declare context with `push`, `update` and `remove` instead: push a frame when a
-  surface comes on display and remove it when it leaves. There is no replacement for keeping an
+  surface comes on display and remove it when it leaves. When you push it again, also push again the
+  frames nested in it, with the new handle as their `parent`; otherwise their scope and the
+  surface's are both dropped. There is no replacement for keeping an
   inactive frame's position or for masking a screen. If you need one of them, open an issue. Code
   already compiled keeps running, and Swift still sees these members, but they may change in any
   release. This is part of settling the public API for 1.0 ([#283]).
