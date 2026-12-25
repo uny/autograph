@@ -18,16 +18,18 @@ final class AppFrameworkCapturesTests: XCTestCase {
     }
 
     private final class AppScreenView: AutographScreenViewing {
-        private let onEnd: () -> Void
-        init(onEnd: @escaping () -> Void) { self.onEnd = onEnd }
-        func disappeared() { onEnd() }
+        private let log: (String) -> Void
+        init(log: @escaping (String) -> Void) { self.log = log }
+        func setViewed(viewed: Bool) { log("viewed \(viewed)") }
+        func renamed(name: String) { log("renamed \(name)") }
+        func disappeared() { log("disappeared") }
     }
 
     private final class AppScreenCapture: AutographScreenCapturing {
         var log: [String] = []
-        func appeared(name: String) -> AppScreenView {
-            log.append("+\(name)")
-            return AppScreenView { [weak self] in self?.log.append("-\(name)") }
+        func entering(name: String) -> AppScreenView {
+            log.append("entering \(name)")
+            return AppScreenView { [weak self] in self?.log.append($0) }
         }
     }
 
@@ -75,11 +77,16 @@ final class AppFrameworkCapturesTests: XCTestCase {
         }
 
         let host = host(content(showing: "Home"))
-        XCTAssertEqual(capture.log, ["+Home"])
+        XCTAssertEqual(capture.log, ["entering Home", "viewed true"])
+
+        host.rootView = content(showing: "Renamed")
+        settle()
+        XCTAssertEqual(capture.log, ["entering Home", "viewed true", "renamed Renamed"])
 
         host.rootView = content(showing: nil)
         settle()
-        XCTAssertEqual(capture.log, ["+Home", "-Home"])
+        XCTAssertEqual(capture.log.last, "disappeared")
+        XCTAssertEqual(capture.log.filter { $0 == "viewed true" }.count, 1)
     }
 
     func testEveryExplicitPathReachesTheAppsCaptureWithItsScope() {

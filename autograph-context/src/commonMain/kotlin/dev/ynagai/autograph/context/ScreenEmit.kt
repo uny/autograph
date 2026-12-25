@@ -48,6 +48,26 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 @AutographInternalApi
 public fun ScopeStack.emitScreenView(tracker: Tracker, name: String, origin: ScopeHandle) {
+    emitScreenViewOf(tracker, name, origin, continuing = false)
+}
+
+/**
+ * [emitScreenView] for a visit that [startScreenVisit] already started on [origin]'s frame: the event
+ * carries that visit's id instead of starting another, so what was captured between the two calls
+ * belongs to the screen view reported here. Starts a visit when the frame holds none.
+ *
+ * For a capture that learns a screen is arriving before it learns the user is looking at it, as the
+ * iOS SwiftUI path does.
+ *
+ * `@AutographInternalApi` for the same reason as [emitScreenView].
+ */
+@AutographInternalApi
+public fun ScopeStack.emitStartedScreenView(tracker: Tracker, name: String, origin: ScopeHandle) {
+    emitScreenViewOf(tracker, name, origin, continuing = true)
+}
+
+@OptIn(AutographInternalApi::class)
+private fun ScopeStack.emitScreenViewOf(tracker: Tracker, name: String, origin: ScopeHandle, continuing: Boolean) {
     val previous = screenHistory.record(name)?.takeIf { it != name }
     // Started BEFORE the tracker is called, and handed to it directly (#242). The stack already
     // answers with the new visit while the event is in flight, so an event the tracker's own code
@@ -55,7 +75,7 @@ public fun ScopeStack.emitScreenView(tracker: Tracker, name: String, origin: Sco
     // through `current(origin)` would not guarantee — a later frame there can name the screen.
     // Not undone if the tracker rejects or throws: what the user sees is still this visit, so the
     // events captured during it carry an id no `Screen Viewed` row may have.
-    val screenViewId = startVisit(origin)
+    val screenViewId = (if (continuing) visitIdOf(origin) else null) ?: startVisit(origin)
     val scope = current(origin).scope
     val properties = withPreviousScreen(previous)
     val scoped = if (scope.isEmpty()) properties else JsonObject(scope - RESERVED_METADATA_KEY + properties)

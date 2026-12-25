@@ -1214,9 +1214,8 @@ Map *subtype* unchecked, and reading it there is a SIGSEGV rather than a catchab
 > [the declarations it needs](#ios-with-your-own-kotlin-framework) in place.
 
 Native screen capture auto-emits `Screen Viewed` for UIKit `UIViewController` transitions (an opt-in
-`viewDidAppear:` swizzle). It cannot see **SwiftUI** screens: every SwiftUI screen is one
-system-bundle `UIHostingController`, and `NavigationStack` swaps its destinations inside that single
-host with no per-destination `viewDidAppear:`. So SwiftUI screens name themselves, using the
+`viewDidAppear:` swizzle). It cannot name **SwiftUI** screens: the controllers SwiftUI hosts them in are
+system classes, which say nothing about the screen. So SwiftUI screens name themselves, using the
 `AutographUI` product:
 
 ```kotlin
@@ -1238,6 +1237,16 @@ RecipeDetail().autographScreen("RecipeDetail")         // on each screen
 
 A missing `.autographScreenCapture(_:)` is **loud** — it traps in debug and logs a fault in release,
 rather than silently dropping every screen view.
+
+**When a screen is recorded.** `Screen Viewed` is sent when the user can see the screen, which is after the
+transition to it. Events during the transition already carry the new screen. A screen that is covered before
+anyone sees it is not recorded: with a deep link that opens `Detail` over `Home`, `Home` is recorded when
+the user goes back to it.
+
+**Other SDKs' automatic screen tracking.** `.autographScreen` puts an empty `UIViewController` behind the
+screen to learn when it is on display. Autograph's own native capture ignores it if the Kotlin side is newer
+than 0.14.0, so update the Swift package and the Kotlin dependencies together. Another SDK that tracks every
+`UIViewController` may list it, as `AutographScreenSignalController`; exclude that class there.
 
 **Hybrid double-emit.** If you host a `.autographScreen` SwiftUI screen inside an *app-bundle*
 `UIViewController` (not a plain `UIHostingController`, which the swizzle already skips) while native

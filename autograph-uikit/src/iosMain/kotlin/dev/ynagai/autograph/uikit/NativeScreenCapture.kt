@@ -50,11 +50,10 @@ import platform.objc.sel_registerName
  * a presented controller — because each fires `viewDidAppear:` on a distinct app controller.
  *
  * It deliberately does **not** cover:
- * - **SwiftUI**, including `NavigationStack`. Every SwiftUI screen is one `UIHostingController` from a
- *   *system* bundle (so the filter excludes it), and `NavigationStack` swaps its destinations *inside*
- *   that single host with no per-destination `viewDidAppear:`. A SwiftUI screen names itself with the
- *   one-line `.autographScreen("Name")` modifier instead; a pure-SwiftUI app gets no screen from this
- *   swizzle. (That modifier is a separate, Swift-side API.)
+ * - **SwiftUI**, including `NavigationStack`. The controllers SwiftUI hosts its content in come from
+ *   *system* bundles, so the filter excludes them, and none of them names a screen. A SwiftUI screen
+ *   names itself with the one-line `.autographScreen("Name")` modifier instead; a pure-SwiftUI app
+ *   gets no screen from this swizzle. (That modifier is a separate, Swift-side API.)
  * - **Container controllers** — `UINavigationController`, `UITabBarController`, `UISplitViewController`,
  *   `UIPageViewController` and their subclasses. A container is not itself a screen; its *content*
  *   controller is the screen. Their own `viewDidAppear:` is skipped so one push does not emit both
@@ -297,6 +296,10 @@ private fun COpaquePointer?.asViewControllerOrNull(): UIViewController? {
  */
 private fun UIViewController.isCapturableScreen(): Boolean {
     if (isSystemContainer()) return false
+    // `.autographScreen` puts an empty controller behind a SwiftUI screen to learn when it is on
+    // display. It is linked into the app, so the bundle check alone would report it as a screen.
+    // Matched by selector, not by class: `AutographUI` and this code can be in different frameworks.
+    if (respondsToSelector(sel_registerName("autographIsScreenSignal"))) return false
     if (!isFromAppBundle()) return false
     // `view` forces the controller to load its view if it has not — at viewDidAppear: it is always
     // loaded, so this is a plain read — and is non-null by the time appearance fires.

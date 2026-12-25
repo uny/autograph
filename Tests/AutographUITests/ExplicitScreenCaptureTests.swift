@@ -206,12 +206,13 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         model.path = ["Detail"]
         let window = host(CoveredScreen(model: model))
         defer { window.isHidden = true }
-        settle(old, count: 2)
-        XCTAssertEqual(old.screens.map(\.name), ["Home", "Detail"])
+        settle(old, count: 1)
+        // Home was covered before anyone saw it.
+        XCTAssertEqual(old.screens.map(\.name), ["Detail"])
 
         model.name = "Renamed"
-        settle(old, count: 2)
-        XCTAssertEqual(old.screens.map(\.name), ["Home", "Detail"])
+        settle(old, count: 1)
+        XCTAssertEqual(old.screens.map(\.name), ["Detail"])
         XCTAssertEqual(oldStack.current().screen, "Detail")
 
         model.capture = AutographScreenCapture(tracker: new, scopeStack: newStack)
@@ -222,6 +223,47 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         settle(new, count: 2)
         XCTAssertEqual(new.screens.map(\.name), ["Detail", "Renamed"])
         XCTAssertEqual(newStack.current().screen, "Renamed")
-        XCTAssertEqual(old.screens.count, 2)
+        XCTAssertEqual(old.screens.count, 1)
+    }
+
+    /// The screen on display is recorded wherever UIKit code puts SwiftUI content, not only under a
+    /// `UIHostingController` that is its window's root.
+    @MainActor
+    func testAHostingViewAddedWithoutItsControllerIsReported() {
+        let tracker = RecordingTracker()
+        let capture = AutographScreenCapture(tracker: tracker, scopeStack: ScopeStack())
+        let hosting = UIHostingController(rootView: Color.clear.autographScreen("Loose").autographScreenCapture(capture))
+        let root = UIViewController()
+        root.view.addSubview(hosting.view) // No addChild: a common omission.
+        hosting.view.frame = root.view.bounds
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        settle(tracker, count: 1)
+
+        XCTAssertEqual(tracker.screens.map(\.name), ["Loose"])
+    }
+
+    /// SwiftUI makes no view controllers in a cell's `UIHostingConfiguration`, so there is no UIKit signal to
+    /// wait for.
+    @available(iOS 16.0, *)
+    @MainActor
+    func testAHostingConfigurationIsReported() {
+        let tracker = RecordingTracker()
+        let capture = AutographScreenCapture(tracker: tracker, scopeStack: ScopeStack())
+        let content = UIHostingConfiguration {
+            Color.clear.frame(width: 100, height: 100).autographScreen("Cell").autographScreenCapture(capture)
+        }.makeContentView()
+        let root = UIViewController()
+        root.view.addSubview(content)
+        content.frame = root.view.bounds
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        window.rootViewController = root
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        settle(tracker, count: 1)
+
+        XCTAssertEqual(tracker.screens.map(\.name), ["Cell"])
     }
 }

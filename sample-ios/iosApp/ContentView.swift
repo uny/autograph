@@ -218,8 +218,7 @@ struct ContentView: View {
 
 /// Hosts a real `UINavigationController` stack of UIKit `UIViewController`s, the hierarchy #65's
 /// `viewDidAppear:` swizzle actually fires on. A SwiftUI screen cannot serve this: its host is a
-/// system-bundle `UIHostingController` the swizzle excludes, and `NavigationStack` swaps destinations
-/// inside one host with no per-destination `viewDidAppear:`. Here each push, each presented sheet, and
+/// system-bundle controller the swizzle excludes. Here each push, each presented sheet, and
 /// each tab switch is a distinct app controller appearing — exactly what native screen capture reports.
 ///
 /// The capture is installed in `makeUIViewController`, before the hierarchy enters the window, so the
@@ -503,6 +502,14 @@ private func makeTabsController() -> UITabBarController {
 /// Launch argument for the SwiftUI `NavigationStack` sample that exercises #65's explicit screen API.
 let swiftUIScreensLaunchArgument = "-autograph-swiftui-screens"
 
+/// With `swiftUIScreensLaunchArgument`: starts on a deep link two levels below First, and installs the
+/// UIKit screen capture beside `.autographScreen`, as a hybrid app has it (#358).
+let swiftUIDeepLinkLaunchArgument = "-autograph-swiftui-deep-link"
+
+/// With `swiftUIScreensLaunchArgument`: two tabs, the first of which presents a sheet, a full-screen cover
+/// and an alert over itself (#358).
+let swiftUITabsLaunchArgument = "-autograph-swiftui-tabs"
+
 // `sample_shared` is this app's own Kotlin framework, so its captures are different types from the ones
 // `AutographUI` is built against. These are the lines the README asks such an app to write once.
 extension sample_shared.AutographScreenView: AutographUI.AutographScreenViewing {}
@@ -525,8 +532,8 @@ final class SwiftUIScreensEvents: ObservableObject {
 }
 
 /// Guards the `NavigationStack` sample behind iOS 16 (the sample app targets iOS 15). The
-/// `.autographScreen` mechanism itself is `onAppear`/`onDisappear`, so it needs no such floor — only
-/// this sample's `NavigationStack` container does.
+/// `.autographScreen` mechanism itself needs no such floor — only this sample's `NavigationStack`
+/// container does.
 struct SwiftUIScreensView: View {
     var body: some View {
         if #available(iOS 16.0, *) {
@@ -541,9 +548,20 @@ struct SwiftUIScreensView: View {
 struct SwiftUIScreensNavigation: View {
     @StateObject private var events = SwiftUIScreensEvents()
 
+    @State private var nativeLog = "(none yet)"
+
+    private let isDeepLink = ProcessInfo.processInfo.arguments.contains(swiftUIDeepLinkLaunchArgument)
+    private let isTabs = ProcessInfo.processInfo.arguments.contains(swiftUITabsLaunchArgument)
+
     var body: some View {
-        NavigationStack {
-            SwiftUIFirstScreen()
+        Group {
+            if isDeepLink {
+                SwiftUIDeepLinkNavigation { nativeLog = $0 }
+            } else if isTabs {
+                SwiftUITabs(captures: events.captures)
+            } else {
+                NavigationStack { SwiftUIFirstScreen() }
+            }
         }
         .autographScreenCapture(events.captures.screenCapture)
         .autographElementCapture(events.captures.elementCapture)
@@ -555,9 +573,82 @@ struct SwiftUIScreensNavigation: View {
                     .accessibilityIdentifier("swiftui_screen_view_log_label")
                 Text("Last click: \(events.lastClick)")
                     .accessibilityIdentifier("swiftui_last_click_label")
+                if isDeepLink {
+                    Text("UIKit screen views: \(nativeLog)")
+                        .accessibilityIdentifier("swiftui_native_screen_view_log_label")
+                }
             }
             .padding(8)
         }
+    }
+}
+
+/// First, List and Detail, opened on Detail by a path set as First appears. Every level has a save button,
+/// whose click names the screen it was tapped on.
+@available(iOS 16.0, *)
+struct SwiftUIDeepLinkNavigation: View {
+    let onNativeScreenLog: (String) -> Void
+
+    @State private var path: [String] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            level("First").navigationDestination(for: String.self) { level($0) }
+        }
+        .onAppear {
+            NativeScreensCaptureKt.installNativeScreensCapture(onScreenLog: onNativeScreenLog, onTap: { _, _ in })
+            path = ["List", "Detail"]
+        }
+    }
+
+    private func level(_ name: String) -> some View {
+        AutographButton("Save", event: "Recipe Saved", target: "save_\(name)") {}
+            .accessibilityIdentifier("save_\(name)")
+            .navigationTitle(name)
+            .autographScreen(name)
+    }
+}
+
+/// Tabs Feed and Me. Feed can be renamed while something is presented over it.
+@available(iOS 16.0, *)
+struct SwiftUITabs: View {
+    let captures: SwiftUIScreensCaptures
+
+    @State private var feedName = "Feed"
+    @State private var isSheet = false
+    @State private var isCover = false
+    @State private var isAlert = false
+
+    var body: some View {
+        TabView {
+            VStack(spacing: 16) {
+                Button("Open sheet") { isSheet = true }
+                Button("Open cover") { isCover = true }
+                Button("Open alert") { isAlert = true }
+                AutographButton("Save feed", event: "Recipe Saved", target: "save_feed") {}
+            }
+            .autographScreen(feedName)
+            .tabItem { Text("Feed tab") }
+            Text("Me").autographScreen("Me").tabItem { Text("Me tab") }
+        }
+        .sheet(isPresented: $isSheet) { modal }
+        .fullScreenCover(isPresented: $isCover) { modal }
+        .alert("Alert", isPresented: $isAlert) { Button("Rename in alert") { feedName = "Renamed" } }
+    }
+
+    /// A screen with another inside it, which is the one that names the taps.
+    private var modal: some View {
+        VStack(spacing: 16) {
+            VStack(spacing: 16) {
+                Button("Rename feed") { feedName = "Renamed" }
+                AutographButton("Save part", event: "Recipe Saved", target: "save_part") {}
+                Button("Close") { isSheet = false; isCover = false }
+            }
+            .autographScreen("Part")
+        }
+        .autographScreen("Modal")
+        .autographScreenCapture(captures.screenCapture)
+        .autographElementCapture(captures.elementCapture)
     }
 }
 

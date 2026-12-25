@@ -26,6 +26,21 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
   now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
   dependencies together: an older version on either side does not share them.
+- **SwiftUI: `.autographScreen(_:)` records a screen when the user sees it** ([#358]). It went by SwiftUI's
+  `onAppear` alone, which also fires for screens nobody sees and does not fire again for some that come
+  back:
+  - Going back to the first screen after a deep link that opened as it appeared recorded nothing, and the
+    next screen's `previous_screen` was wrong.
+  - A back swipe that was cancelled recorded the screen beneath it.
+  - Pushing several screens at once recorded each of them, and taps could name one that was covered.
+  - A new name for a screen under a sheet took over the taps in the sheet.
+
+  `Screen Viewed` is now sent after the transition to the screen instead of at its start, and a screen that
+  is covered before anyone sees it is not recorded until it is uncovered. `AutographScreenCapture.entering`,
+  `AutographScreenView.setViewed` and `AutographScreenView.renamed` are new, for the modifier. An empty
+  `UIViewController` behind each screen gives the signal. Autograph's native screen capture ignores it, from
+  this version on: update the Swift package and the Kotlin dependencies together. Another SDK that tracks
+  every view controller may need to exclude `AutographScreenSignalController`.
 - **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
   reports from `.autographScreen(_:)`:
   - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
@@ -2074,3 +2089,4 @@ Initial release.
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
 [#355]: https://github.com/uny/autograph/pull/355
+[#358]: https://github.com/uny/autograph/issues/358

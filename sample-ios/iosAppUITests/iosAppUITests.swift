@@ -762,9 +762,9 @@ final class SwiftUIScreensUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func launch() -> XCUIApplication {
+    private func launch(_ variant: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-autograph-swiftui-screens"]
+        app.launchArguments = ["-autograph-swiftui-screens"] + variant
         app.launch()
         return app
     }
@@ -818,6 +818,103 @@ final class SwiftUIScreensUITests: XCTestCase {
         // The untracked screen reports nothing; returning brings First back with previous = none.
         app.buttons["swiftui_back_untracked"].tap()
         waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUIFirst:(none)")
+    }
+
+    /// Drags from the leading edge, which is UIKit's back gesture: past the middle pops, short of it cancels.
+    private func swipeBack(_ app: XCUIApplication, to dx: CGFloat) {
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.4)).press(
+            forDuration: 0.1,
+            thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.4)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.5
+        )
+    }
+
+    /// A deep link covers First and List before anyone sees them (#358): only Detail is recorded, and
+    /// taps are on Detail. Each of the others is recorded when the user goes back to it. The UIKit capture
+    /// beside it does not take the controller `.autographScreen` adds for a screen.
+    func testGoingBackFromADeepLinkReportsTheScreensItCovered() {
+        let app = launch("-autograph-swiftui-deep-link")
+        let click = app.staticTexts["swiftui_last_click_label"]
+        waitForScreenLog(app, "Detail:(none)")
+        app.buttons["save_Detail"].tap()
+        waitForLabel(click, "Last click: save_Detail on Detail")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        waitForScreenLog(app, "Detail:(none)|List:Detail")
+        app.buttons["save_List"].tap()
+        waitForLabel(click, "Last click: save_List on List")
+
+        app.navigationBars.buttons.firstMatch.tap()
+        waitForScreenLog(app, "Detail:(none)|List:Detail|First:List")
+        app.buttons["save_First"].tap()
+        waitForLabel(click, "Last click: save_First on First")
+
+        XCTAssertEqual(
+            app.staticTexts["swiftui_native_screen_view_log_label"].label,
+            "UIKit screen views: (none yet)"
+        )
+    }
+
+    /// A back swipe that is let go shows the screen beneath without the user going to it: nothing is
+    /// recorded, and taps stay on the screen that is still there. One that completes is recorded once.
+    func testACancelledBackSwipeReportsNothing() {
+        let app = launch("-autograph-swiftui-deep-link")
+        waitForScreenLog(app, "Detail:(none)")
+
+        swipeBack(app, to: 0.2)
+        app.buttons["save_Detail"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_Detail on Detail")
+        waitForScreenLog(app, "Detail:(none)")
+
+        swipeBack(app, to: 0.9)
+        waitForScreenLog(app, "Detail:(none)|List:Detail")
+    }
+
+    /// Every tab switch is one view of the tab it shows.
+    func testSwitchingTabsReportsEachTab() {
+        let app = launch("-autograph-swiftui-tabs")
+        waitForScreenLog(app, "Feed:(none)")
+        app.buttons["Me tab"].firstMatch.tap()
+        waitForScreenLog(app, "Feed:(none)|Me:Feed")
+        app.buttons["Feed tab"].firstMatch.tap()
+        waitForScreenLog(app, "Feed:(none)|Me:Feed|Feed:Me")
+        app.buttons["Save feed"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_feed on Feed")
+    }
+
+    /// The screen under a sheet or a cover is still shown to SwiftUI and UIKit: a new name for it is one
+    /// record, taps stay on what is over it, and closing that is no new view. Of the two nested screens in
+    /// the modal, the outer one is recorded first.
+    private func checkRenameUnder(_ opener: String, file: StaticString = #filePath, line: UInt = #line) {
+        let app = launch("-autograph-swiftui-tabs")
+        let click = app.staticTexts["swiftui_last_click_label"]
+        waitForScreenLog(app, "Feed:(none)", file: file, line: line)
+        app.buttons[opener].tap()
+        app.buttons["Rename feed"].tap()
+        app.buttons["Save part"].tap()
+        app.buttons["Close"].tap()
+        let expected = "Feed:(none)|Modal:Feed|Part:Modal|Renamed:Part"
+        waitForScreenLog(app, expected, file: file, line: line)
+        waitForLabel(click, "Last click: save_part on Part", file: file, line: line)
+        app.buttons["Save feed"].tap()
+        waitForLabel(click, "Last click: save_feed on Renamed", file: file, line: line)
+        waitForScreenLog(app, expected, file: file, line: line)
+    }
+
+    func testRenamingAScreenUnderASheet() { checkRenameUnder("Open sheet") }
+
+    func testRenamingAScreenUnderACover() { checkRenameUnder("Open cover") }
+
+    func testRenamingAScreenFromAnAlertReportsItOnce() {
+        let app = launch("-autograph-swiftui-tabs")
+        waitForScreenLog(app, "Feed:(none)")
+        app.buttons["Open alert"].tap()
+        app.buttons["Rename in alert"].firstMatch.tap()
+        app.buttons["Save feed"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_feed on Renamed")
+        waitForScreenLog(app, "Feed:(none)|Renamed:Feed")
     }
 
     /// An `AutographButton` records through the app's own framework, and carries the screen that
