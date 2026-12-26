@@ -15,7 +15,7 @@ for s in ${SCENARIOS:-deeplink deeplink deeplink navview navview restored push t
   rm -f "$data/Documents/probe.txt"
   xcrun simctl launch --console --terminate-running-process "$1" "$id" -autograph-swiftui-screens -probe-auto $s > out.txt 2>&1 &
   p=$!; for _ in $(seq 60); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
-  got=$(grep -a "^AUTO" "$data/Documents/probe.txt" | sed "s/^AUTO $s //"); [ "$got" = "$(want $s)" ] && r=ok || { r=DIFFERENT; bad=1; command cat "$data/Documents/probe.txt"; echo "-- console"; tail -5 out.txt; }
+  got=$(grep -a "^AUTO" "$data/Documents/probe.txt" | sed "s/^AUTO $s //"); [ "$got" = "$(want $s)" ] && { r=ok; [ $s = deeplink ] && command cat "$data/Documents/probe.txt"; } || { r=DIFFERENT; bad=1; command cat "$data/Documents/probe.txt"; echo "-- console"; tail -5 out.txt; }
   echo "AUTORESULT $s $r got=$got"
 done
 exit $bad
