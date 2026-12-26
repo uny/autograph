@@ -12,6 +12,10 @@ concurrency:
   group: probe-older-ios
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash # with pipefail
+
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
 
