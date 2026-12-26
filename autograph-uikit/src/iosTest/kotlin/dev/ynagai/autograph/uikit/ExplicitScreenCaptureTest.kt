@@ -92,6 +92,21 @@ class ExplicitScreenCaptureTest {
     }
 
     @Test
+    fun aScreenNoLongerOnDisplayDoesNotNameTheTapsWhicheverSignalComesFirst() {
+        val home = capture.entering("Home")
+        home.setViewed(true)
+        val detail = capture.entering("Detail")
+        detail.setViewed(true)
+        home.setViewed(false)
+
+        home.setViewed(true)
+        detail.setViewed(false)
+
+        assertEquals("Home", stack.current().screen)
+        assertNotNull(stack.current().screenViewId)
+    }
+
+    @Test
     fun aRenamedScreenIsRecordedInPlaceBeneathTheSheetOverIt() {
         val home = capture.entering("Home")
         home.setViewed(true)

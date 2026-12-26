@@ -55,6 +55,13 @@ final class ScreenReportTests: XCTestCase {
         XCTAssertEqual(new.log.entries, [])
     }
 
+    /// The names a Kotlin framework from another release, and other SDKs' settings, know the controller by
+    /// (ADR 0001 §4).
+    func testTheSignalControllerKeepsItsNames() throws {
+        let controller = try XCTUnwrap(NSClassFromString("AutographScreenSignalController"))
+        XCTAssertTrue(controller.instancesRespond(to: NSSelectorFromString("autographIsScreenSignal")))
+    }
+
     /// `Group { A(); if flag { B() } }.autographScreen(_:)` has a controller per child, and loses one while
     /// the screen stays.
     func testTheScreenIsOnDisplayWhileAnyOfItsSignalsIs() {

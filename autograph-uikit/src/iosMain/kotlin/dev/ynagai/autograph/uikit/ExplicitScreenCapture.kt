@@ -115,8 +115,9 @@ public class AutographScreenView internal constructor(
 
     /**
      * Reports whether the screen is on display. Each change to `true` is one view of the screen and
-     * records one `Screen Viewed`; `false` ends that view, and the frame stays until [disappeared].
-     * Passing the value it already has does nothing.
+     * records one `Screen Viewed`. `false` ends that view: the screen no longer names events, and keeps
+     * its place on the stack for the next `true`, until [disappeared]. Passing the value it already has
+     * does nothing.
      */
     public fun setViewed(viewed: Boolean) {
         val stack = scopeStack ?: return
@@ -133,6 +134,8 @@ public class AutographScreenView internal constructor(
                 stack.emitStartedScreenView(tracker, name, origin = frame)
             } else {
                 stack.endScreenVisit(frame)
+                // The screen that replaces it may already have been viewed, and so not switch this one off.
+                stack.setActive(frame, false)
             }
         } catch (_: Throwable) {
         }

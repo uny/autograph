@@ -15,12 +15,16 @@ import Autograph
 
 /// A screen reported by an ``AutographScreenCapturing``, until ``disappeared()``.
 ///
-/// The members of the Kotlin class `AutographScreenView`.
+/// The members of the Kotlin class `AutographScreenView`. Call them on the main thread. After
+/// ``disappeared()`` each of them does nothing.
 public protocol AutographScreenViewing: AnyObject {
-    /// Reports whether the screen is on display. Each change to `true` records one `Screen Viewed`.
+    /// Reports whether the screen is on display. Each change to `true` records one `Screen Viewed`. From a
+    /// change to `false` until the next `true`, the screen names no events. A value it already has does
+    /// nothing.
     func setViewed(viewed: Bool)
 
-    /// Gives the screen a new name without it leaving; records it if the screen is on display.
+    /// Gives the screen a new name without it leaving. Recorded at once if the screen is on display, and by
+    /// the next `true` otherwise.
     func renamed(name: String)
 
     /// Ends the screen. Safe to call more than once.

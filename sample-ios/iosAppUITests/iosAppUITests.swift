@@ -872,6 +872,22 @@ final class SwiftUIScreensUITests: XCTestCase {
         waitForScreenLog(app, "Detail:(none)|List:Detail")
     }
 
+    /// The same for a screen the user has already seen, which SwiftUI does tell of the swipe.
+    func testACancelledBackSwipeAfterAPushReportsNothing() {
+        let app = launch()
+        app.buttons["swiftui_go_second"].tap()
+        let pushed = "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst"
+        waitForScreenLog(app, pushed)
+
+        swipeBack(app, to: 0.2)
+        app.buttons["save_second"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_second on SwiftUISecond")
+        waitForScreenLog(app, pushed)
+
+        swipeBack(app, to: 0.9)
+        waitForScreenLog(app, pushed + "|SwiftUIFirst:SwiftUISecond")
+    }
+
     /// Every tab switch is one view of the tab it shows.
     func testSwitchingTabsReportsEachTab() {
         let app = launch("-autograph-swiftui-tabs")
@@ -906,6 +922,19 @@ final class SwiftUIScreensUITests: XCTestCase {
     func testRenamingAScreenUnderASheet() { checkRenameUnder("Open sheet") }
 
     func testRenamingAScreenUnderACover() { checkRenameUnder("Open cover") }
+
+    func testClosingASheetOrACoverIsNoNewView() {
+        let app = launch("-autograph-swiftui-tabs")
+        var expected = "Feed:(none)"
+        for opener in ["Open sheet", "Open cover"] {
+            app.buttons[opener].tap()
+            app.buttons["Close"].tap()
+            app.buttons["Save feed"].tap()
+            waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_feed on Feed")
+            expected += expected.hasSuffix("(none)") ? "|Modal:Feed|Part:Modal" : "|Modal:Part|Part:Modal"
+            waitForScreenLog(app, expected)
+        }
+    }
 
     func testRenamingAScreenFromAnAlertReportsItOnce() {
         let app = launch("-autograph-swiftui-tabs")

@@ -676,6 +676,8 @@ struct SwiftUISecondScreen: View {
         VStack(spacing: 16) {
             Text("Second").accessibilityIdentifier("swiftui_second_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_second")
+            AutographButton("Save second", event: "Recipe Saved", target: "save_second") {}
+                .accessibilityIdentifier("save_second")
         }
         .autographScreen("SwiftUISecond")
     }

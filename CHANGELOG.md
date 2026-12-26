@@ -26,7 +26,7 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
   now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
   dependencies together: an older version on either side does not share them.
-- **SwiftUI: `.autographScreen(_:)` records a screen when the user sees it** ([#358]). It went by SwiftUI's
+- **SwiftUI: `.autographScreen(_:)` records a screen once it is on display** ([#358]). It went by SwiftUI's
   `onAppear` alone, which also fires for screens nobody sees and does not fire again for some that come
   back:
   - Going back to the first screen after a deep link that opened as it appeared recorded nothing, and the

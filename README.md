@@ -544,6 +544,8 @@ is no API yet for keeping a visit and attaching it to an event you send later �
 moved on, say — so such events cannot be joined to their visit by this id; key them on what they are
 about instead. It is also absent whenever the library cannot tie an event to one visit, listed in the
 [changelog](CHANGELOG.md).
+A SwiftUI screen that leaves before it was on display has no `Screen Viewed`, so an event sent from its
+`onAppear` carries an id that nothing else has.
 
 ## Default properties
 
@@ -1238,15 +1240,21 @@ RecipeDetail().autographScreen("RecipeDetail")         // on each screen
 A missing `.autographScreenCapture(_:)` is **loud** — it traps in debug and logs a fault in release,
 rather than silently dropping every screen view.
 
-**When a screen is recorded.** `Screen Viewed` is sent when the user can see the screen, which is after the
-transition to it. Events during the transition already carry the new screen. A screen that is covered before
-anyone sees it is not recorded: with a deep link that opens `Detail` over `Home`, `Home` is recorded when
-the user goes back to it.
+**When a screen is recorded.** `Screen Viewed` is sent when SwiftUI has called `onAppear` and UIKit reports
+the screen as on display, which is after the transition to it. Events during the transition already carry a
+screen that is pushed or presented. A screen that is covered before it was on display is not recorded: with a
+deep link that opens `Detail` over `Home`, `Home` is recorded when the user goes back to it, and events carry
+it from then on.
+
+A screen under a sheet or a `fullScreenCover` still counts as on display. Closing what covers it is not a new
+view, and a new name for it is recorded at once. In a `UIHostingConfiguration` cell there is no UIKit report,
+so `onAppear` alone decides.
 
 **Other SDKs' automatic screen tracking.** `.autographScreen` puts an empty `UIViewController` behind the
 screen to learn when it is on display. Autograph's own native capture ignores it if the Kotlin side is newer
 than 0.14.0, so update the Swift package and the Kotlin dependencies together. Another SDK that tracks every
-`UIViewController` may list it, as `AutographScreenSignalController`; exclude that class there.
+`UIViewController` may list it, as `AutographScreenSignalController`. If that SDK can exclude a class, exclude
+this one. No other SDK has been tested.
 
 **Hybrid double-emit.** If you host a `.autographScreen` SwiftUI screen inside an *app-bundle*
 `UIViewController` (not a plain `UIHostingController`, which the swizzle already skips) while native
