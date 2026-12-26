@@ -543,7 +543,9 @@ final class SwiftUIScreensEvents: ObservableObject {
 /// container does.
 struct SwiftUIScreensView: View {
     var body: some View {
-        if #available(iOS 16.0, *) {
+        if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-probe-auto") {
+            ProbeAuto(scenario: ProcessInfo.processInfo.arguments[i + 1])
+        } else if #available(iOS 16.0, *) {
             SwiftUIScreensNavigation()
         } else {
             Text("The SwiftUI screens sample needs iOS 16 (NavigationStack).")
@@ -705,6 +707,69 @@ struct SwiftUIUntrackedScreen: View {
         VStack(spacing: 16) {
             Text("Untracked").accessibilityIdentifier("swiftui_untracked_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_untracked")
+        }
+    }
+}
+
+/// Drives itself, because Xcode's UI test runner does not install below iOS 17.
+struct ProbeAuto: View {
+    let scenario: String
+    @StateObject private var events = SwiftUIScreensEvents()
+    @State private var step = 0
+
+    var body: some View {
+        content
+            .autographScreenCapture(events.captures.screenCapture)
+            .task {
+                for i in 1...3 { try? await Task.sleep(nanoseconds: 2_500_000_000); step = i }
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                print("AUTO \(scenario) \(events.screenLog)"); fflush(stdout); exit(0)
+            }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch scenario {
+        case "navview":
+            NavigationView {
+                VStack { NavigationLink("go", isActive: .constant(step == 1 || step == 3)) { Text("d").autographScreen("Detail") } }
+                    .autographScreen("Home")
+            }.navigationViewStyle(.stack)
+        case "tabs":
+            TabView(selection: .constant(step % 2)) {
+                Text("a").autographScreen("A").tag(0).tabItem { Text("A") }
+                Text("b").autographScreen("B").tag(1).tabItem { Text("B") }
+            }
+        case "sheet":
+            Text("home").autographScreen("Home")
+                .sheet(isPresented: .constant(step == 1)) { Text("s").autographScreen("Sheet").autographScreenCapture(events.captures.screenCapture) }
+                .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").autographScreen("Cover").autographScreenCapture(events.captures.screenCapture) }
+        case "swap":
+            VStack { Group { if step == 0 { ProgressView() } else { Text("x") } }.autographScreen("Home") }
+        default:
+            if #available(iOS 16.0, *) { ProbeStack(scenario: scenario, step: step) } else { Text("n/a") }
+        }
+    }
+}
+
+@available(iOS 16.0, *)
+struct ProbeStack: View {
+    let scenario: String
+    let step: Int
+    @State private var path: [String]
+
+    init(scenario: String, step: Int) {
+        self.scenario = scenario
+        self.step = step
+        _path = State(initialValue: scenario == "restored" ? ["List", "Detail"] : [])
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Text("h").autographScreen("Home").navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+        }
+        .onAppear { if scenario == "deeplink" { path = ["List", "Detail"] } }
+        .onChange(of: step) { s in
+            if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
         }
     }
 }
