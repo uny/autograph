@@ -1354,3 +1354,21 @@ final class NativeScreensUITests: XCTestCase {
         waitForScreenLog(app, "FirstScreen:(none)|TabAScreen:FirstScreen|TabBScreen:TabAScreen")
     }
 }
+
+final class ProbeCoveredUITests: XCTestCase {
+    private func run(_ taps: [String], _ expected: String) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-autograph-swiftui-screens", "-probe-covered"]
+        app.launch()
+        let log = app.staticTexts["probe_log"]
+        waitForLabel(log, "A Detail:(none) B (none yet)")
+        for t in taps + ["Pop"] { app.buttons[t].firstMatch.tap(); sleep(1) }
+        sleep(2)
+        print("PROBERESULT \(taps) \(log.label)")
+        XCTAssertEqual(log.label, expected)
+    }
+    func testPop() { run([], "A Detail:(none)|Home:Detail B (none yet)") }
+    func testRename() { run(["Rename"], "A Detail:(none)|Renamed:Detail B (none yet)") }
+    func testSwap() { run(["Swap"], "A Detail:(none) B Detail:(none)|Home:Detail") }
+    func testBoth() { run(["Rename", "Swap"], "A Detail:(none) B Detail:(none)|Renamed:Detail") }
+}

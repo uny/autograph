@@ -555,7 +555,9 @@ struct SwiftUIScreensNavigation: View {
 
     var body: some View {
         Group {
-            if isDeepLink {
+            if ProcessInfo.processInfo.arguments.contains("-probe-covered") {
+                ProbeCovered()
+            } else if isDeepLink {
                 SwiftUIDeepLinkNavigation { nativeLog = $0 }
             } else if isTabs {
                 SwiftUITabs(captures: events.captures)
@@ -692,6 +694,33 @@ struct SwiftUIUntrackedScreen: View {
         VStack(spacing: 16) {
             Text("Untracked").accessibilityIdentifier("swiftui_untracked_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_untracked")
+        }
+    }
+}
+
+/// Home covered by Detail from the start (path preset), changed while covered, then popped by code.
+@available(iOS 16.0, *)
+struct ProbeCovered: View {
+    @StateObject private var a = SwiftUIScreensEvents()
+    @StateObject private var b = SwiftUIScreensEvents()
+    @State private var path = ["Detail"]
+    @State private var name = "Home"
+    @State private var swapped = false
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Text("home").autographScreen(name)
+                .navigationDestination(for: String.self) { d in
+                    VStack(spacing: 16) {
+                        Button("Rename") { name = "Renamed" }
+                        Button("Swap") { swapped = true }
+                        Button("Pop") { path = [] }
+                    }.autographScreen(d)
+                }
+        }
+        .autographScreenCapture((swapped ? b : a).captures.screenCapture)
+        .safeAreaInset(edge: .bottom) {
+            Text("A \(a.screenLog) B \(b.screenLog)").accessibilityIdentifier("probe_log")
         }
     }
 }

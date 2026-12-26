@@ -113,24 +113,30 @@ final class ScreenReport {
     // controllers (a `UIHostingConfiguration` cell). There, onAppear is all there is to go by.
     private var isOnDisplay: Bool { signals.isEmpty || !signalsOnDisplay.isEmpty }
 
+    private func trace(_ what: String) { print("PROBE \(ObjectIdentifier(self).hashValue % 100000) \(what) binding=\(binding?.name ?? "-") shown=\(isShown) signals=\(signals.count)/\(signalsOnDisplay.count) entered=\(view != nil)") }
+
     func appeared(_ binding: ScreenBinding) {
+        trace("onAppear \(binding.name)"); defer { trace("  after onAppear") }
         isShown = true
         enter(binding)
     }
 
     func disappeared() {
+        trace("onDisappear")
         isShown = false
         leave()
     }
 
-    func signalMade(_ signal: AnyObject) { signals.insert(ObjectIdentifier(signal)) }
+    func signalMade(_ signal: AnyObject) { trace("made"); signals.insert(ObjectIdentifier(signal)) }
 
     func signalDismantled(_ signal: AnyObject) {
+        trace("dismantled")
         setOnDisplay(false, signal)
         signals.remove(ObjectIdentifier(signal))
     }
 
     func setOnDisplay(_ onDisplay: Bool, _ signal: AnyObject) {
+        trace("display=\(onDisplay)"); defer { trace("  after display") }
         if onDisplay {
             signalsOnDisplay.insert(ObjectIdentifier(signal))
         } else {
@@ -144,6 +150,7 @@ final class ScreenReport {
     }
 
     func changed(to new: ScreenBinding) {
+        trace("changed \(new.name)"); defer { trace("  after changed") }
         // Also runs for a screen that is mounted but covered, which nobody is viewing. One that had its
         // onDisappear is reported by its next onAppear.
         guard isShown else { return }
