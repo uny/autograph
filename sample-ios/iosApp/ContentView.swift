@@ -711,6 +711,13 @@ struct SwiftUIUntrackedScreen: View {
     }
 }
 
+/// To a file, because the console of `simctl launch` can lose the last lines.
+func probeLog(_ line: String) {
+    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("probe.txt")
+    let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+    try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
+}
+
 /// Drives itself, because Xcode's UI test runner does not install below iOS 17.
 struct ProbeAuto: View {
     let scenario: String
@@ -721,9 +728,14 @@ struct ProbeAuto: View {
         content
             .autographScreenCapture(events.captures.screenCapture)
             .task {
-                for i in 1...3 { try? await Task.sleep(nanoseconds: 2_500_000_000); step = i }
+                for i in 1...3 {
+                    try? await Task.sleep(nanoseconds: 2_500_000_000)
+                    probeLog("before step \(i): \(events.screenLog)")
+                    step = i
+                }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                print("AUTO \(scenario) \(events.screenLog)"); fflush(stdout); exit(0)
+                probeLog("AUTO \(scenario) \(events.screenLog)")
+                exit(0)
             }
     }
 
@@ -770,6 +782,7 @@ struct ProbeStack: View {
         .onAppear { if scenario == "deeplink" { path = ["List", "Detail"] } }
         .onChange(of: step) { s in
             if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
+            probeLog("path after step \(s): \(path)")
         }
     }
 }

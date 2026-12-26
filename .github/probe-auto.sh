@@ -10,10 +10,12 @@ want() { case $1 in
   sheet) echo 'Home:(none)|Sheet:Home|Cover:Sheet';;
   swap) echo 'Home:(none)';; esac; }
 bad=0
-for s in push navview deeplink restored tabs sheet swap; do
+data=$(xcrun simctl get_app_container "$1" "$id" data)
+for s in ${SCENARIOS:-deeplink deeplink deeplink navview navview restored push tabs sheet swap}; do
+  rm -f "$data/Documents/probe.txt"
   xcrun simctl launch --console --terminate-running-process "$1" "$id" -autograph-swiftui-screens -probe-auto $s > out.txt 2>&1 &
   p=$!; for _ in $(seq 60); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
-  got=$(grep -a "^AUTO" out.txt | sed "s/^AUTO $s //"); [ "$got" = "$(want $s)" ] && r=ok || { r=DIFFERENT; bad=1; tail -3 out.txt; }
+  got=$(grep -a "^AUTO" "$data/Documents/probe.txt" | sed "s/^AUTO $s //"); [ "$got" = "$(want $s)" ] && r=ok || { r=DIFFERENT; bad=1; command cat "$data/Documents/probe.txt"; echo "-- console"; tail -5 out.txt; }
   echo "AUTORESULT $s $r got=$got"
 done
 exit $bad
