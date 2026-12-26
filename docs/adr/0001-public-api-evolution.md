@@ -469,6 +469,7 @@ ABI dump covers, so review enforces it (§1).
 | `ScreenHistory` | 2f |
 | `continueScreenVisit` | internal |
 | `emitScreenView` | internal |
+| `emitStartedScreenView` | internal |
 | `endScreenVisit` | internal |
 | `screenViewIdOf` | internal |
 | `startScreenVisit` | internal |

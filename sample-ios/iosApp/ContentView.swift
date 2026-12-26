@@ -506,9 +506,16 @@ let swiftUIScreensLaunchArgument = "-autograph-swiftui-screens"
 /// UIKit screen capture beside `.autographScreen`, as a hybrid app has it (#358).
 let swiftUIDeepLinkLaunchArgument = "-autograph-swiftui-deep-link"
 
+/// With `swiftUIDeepLinkLaunchArgument`: the path is there from the start, as when an app restores it.
+let swiftUIRestoredPathLaunchArgument = "-autograph-swiftui-restored-path"
+
 /// With `swiftUIScreensLaunchArgument`: two tabs, the first of which presents a sheet, a full-screen cover
 /// and an alert over itself (#358).
 let swiftUITabsLaunchArgument = "-autograph-swiftui-tabs"
+
+/// With `swiftUIScreensLaunchArgument`: the same screens in a `NavigationView`, the only navigation container
+/// before iOS 16.
+let swiftUINavigationViewLaunchArgument = "-autograph-swiftui-navigation-view"
 
 // `sample_shared` is this app's own Kotlin framework, so its captures are different types from the ones
 // `AutographUI` is built against. These are the lines the README asks such an app to write once.
@@ -559,6 +566,8 @@ struct SwiftUIScreensNavigation: View {
                 SwiftUIDeepLinkNavigation { nativeLog = $0 }
             } else if isTabs {
                 SwiftUITabs(captures: events.captures)
+            } else if ProcessInfo.processInfo.arguments.contains(swiftUINavigationViewLaunchArgument) {
+                NavigationView { SwiftUIFirstScreen() }.navigationViewStyle(.stack)
             } else {
                 NavigationStack { SwiftUIFirstScreen() }
             }
@@ -583,13 +592,15 @@ struct SwiftUIScreensNavigation: View {
     }
 }
 
-/// First, List and Detail, opened on Detail by a path set as First appears. Every level has a save button,
+/// First, List and Detail, opened on Detail by a path set as First appears or already there. Every level has a save button,
 /// whose click names the screen it was tapped on.
 @available(iOS 16.0, *)
 struct SwiftUIDeepLinkNavigation: View {
     let onNativeScreenLog: (String) -> Void
 
-    @State private var path: [String] = []
+    @State private var path: [String] = isRestored ? ["List", "Detail"] : []
+
+    private static let isRestored = ProcessInfo.processInfo.arguments.contains(swiftUIRestoredPathLaunchArgument)
 
     var body: some View {
         NavigationStack(path: $path) {

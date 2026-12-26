@@ -6,7 +6,6 @@ import dev.ynagai.autograph.Tracker
 import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.context.ScopeHandle
 import dev.ynagai.autograph.context.ScopeStack
-import dev.ynagai.autograph.context.emitScreenView
 import dev.ynagai.autograph.context.emitStartedScreenView
 import dev.ynagai.autograph.context.endScreenVisit
 import dev.ynagai.autograph.context.startScreenVisit
@@ -46,7 +45,7 @@ public class AutographScreenCapture(
     private val scopeStack: ScopeStack,
 ) {
 
-    // The screens reported by [entering] that have not left, for [AutographScreenView.setViewed].
+    // The screens that have not left, for [AutographScreenView.setViewed].
     private val entered = mutableListOf<AutographScreenView>()
 
     /**
@@ -65,14 +64,7 @@ public class AutographScreenCapture(
      * `record` already ran, and whether the tracker actually delivered the event is unobservable, so
      * "un-recording" would only trade one inconsistency for another. This mirrors the swizzle.
      */
-    public fun appeared(name: String): AutographScreenView {
-        val handle = scopeStack.push(screen = name)
-        try {
-            scopeStack.emitScreenView(tracker, name, origin = handle)
-        } catch (_: Throwable) {
-        }
-        return AutographScreenView(tracker, scopeStack, handle, name, entered, isViewed = true)
-    }
+    public fun appeared(name: String): AutographScreenView = entering(name).also { it.setViewed(true) }
 
     /**
      * Reports that a screen named [name] is arriving: pushes a screen frame onto the stack, so events
@@ -88,7 +80,7 @@ public class AutographScreenCapture(
             scopeStack.startScreenVisit(handle)
         } catch (_: Throwable) {
         }
-        return AutographScreenView(tracker, scopeStack, handle, name, entered, isViewed = false).also { entered.add(it) }
+        return AutographScreenView(tracker, scopeStack, handle, name, entered).also { entered.add(it) }
     }
 }
 
@@ -104,8 +96,9 @@ public class AutographScreenView internal constructor(
     handle: ScopeHandle,
     private var name: String,
     private val entered: MutableList<AutographScreenView>,
-    private var isViewed: Boolean,
 ) {
+
+    private var isViewed = false
 
     // The nullable pair IS the active/inactive state: cleared on the first [disappeared] so a second
     // call — or one after a reconcile already retired this view — is a no-op rather than a

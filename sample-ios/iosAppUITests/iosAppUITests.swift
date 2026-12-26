@@ -835,7 +835,15 @@ final class SwiftUIScreensUITests: XCTestCase {
     /// taps are on Detail. Each of the others is recorded when the user goes back to it. The UIKit capture
     /// beside it does not take the controller `.autographScreen` adds for a screen.
     func testGoingBackFromADeepLinkReportsTheScreensItCovered() {
-        let app = launch("-autograph-swiftui-deep-link")
+        checkGoingBackFromDetail(launch("-autograph-swiftui-deep-link"))
+    }
+
+    /// The same when the path is there from the start, which iOS 17 tells SwiftUI views of differently.
+    func testGoingBackThroughARestoredPathReportsTheScreensItCovered() {
+        checkGoingBackFromDetail(launch("-autograph-swiftui-deep-link", "-autograph-swiftui-restored-path"))
+    }
+
+    private func checkGoingBackFromDetail(_ app: XCUIApplication) {
         let click = app.staticTexts["swiftui_last_click_label"]
         waitForScreenLog(app, "Detail:(none)")
         app.buttons["save_Detail"].tap()
@@ -886,6 +894,15 @@ final class SwiftUIScreensUITests: XCTestCase {
 
         swipeBack(app, to: 0.9)
         waitForScreenLog(app, pushed + "|SwiftUIFirst:SwiftUISecond")
+    }
+
+    func testPushAndPopInANavigationView() {
+        let app = launch("-autograph-swiftui-navigation-view")
+        waitForScreenLog(app, "SwiftUIFirst:(none)")
+        app.buttons["swiftui_go_second"].tap()
+        waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst")
+        app.buttons["swiftui_back_second"].tap()
+        waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst|SwiftUIFirst:SwiftUISecond")
     }
 
     /// Every tab switch is one view of the tab it shows.
