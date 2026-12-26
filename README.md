@@ -539,9 +539,10 @@ Every event now carries — this shape is the stable envelope contract described
 }
 ```
 
-A gap in `seq` or `global_seq` means a lost event under the default `SeqPersistence.EveryEvent`.
-`SeqPersistence.Chunked(n)` also skips up to `n` numbers each time the app restarts, so there a gap of
-that size at a restart is not evidence of loss.
+Under the default `SeqPersistence.EveryEvent`, a gap in `seq` or `global_seq` means an event took a
+number and did not arrive with it: it was lost, or, rarely, stamping it failed (an id generator of your
+own that throws). `SeqPersistence.Chunked(n)` with `n` above 1 also skips up to `n` numbers each time the
+app restarts, so there a gap of that size at a restart is not evidence of loss.
 
 `screen_view_id` ties an event to one visit of a screen: a new id for every `Screen Viewed` the
 library emits, carried by that screen view and by the events the library records while the screen is
