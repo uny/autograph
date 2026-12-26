@@ -835,7 +835,15 @@ final class SwiftUIScreensUITests: XCTestCase {
     /// taps are on Detail. Each of the others is recorded when the user goes back to it. The UIKit capture
     /// beside it does not take the controller `.autographScreen` adds for a screen.
     func testGoingBackFromADeepLinkReportsTheScreensItCovered() {
-        let app = launch("-autograph-swiftui-deep-link")
+        checkGoingBackFromDetail(launch("-autograph-swiftui-deep-link"))
+    }
+
+    /// The same when the path is there from the start, which iOS 17 tells SwiftUI views of differently.
+    func testGoingBackThroughARestoredPathReportsTheScreensItCovered() {
+        checkGoingBackFromDetail(launch("-autograph-swiftui-deep-link", "-autograph-swiftui-restored-path"))
+    }
+
+    private func checkGoingBackFromDetail(_ app: XCUIApplication) {
         let click = app.staticTexts["swiftui_last_click_label"]
         waitForScreenLog(app, "Detail:(none)")
         app.buttons["save_Detail"].tap()
@@ -872,6 +880,31 @@ final class SwiftUIScreensUITests: XCTestCase {
         waitForScreenLog(app, "Detail:(none)|List:Detail")
     }
 
+    /// The same for a screen the user has already seen, which SwiftUI does tell of the swipe.
+    func testACancelledBackSwipeAfterAPushReportsNothing() {
+        let app = launch()
+        app.buttons["swiftui_go_second"].tap()
+        let pushed = "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst"
+        waitForScreenLog(app, pushed)
+
+        swipeBack(app, to: 0.2)
+        app.buttons["save_second"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_second on SwiftUISecond")
+        waitForScreenLog(app, pushed)
+
+        swipeBack(app, to: 0.9)
+        waitForScreenLog(app, pushed + "|SwiftUIFirst:SwiftUISecond")
+    }
+
+    func testPushAndPopInANavigationView() {
+        let app = launch("-autograph-swiftui-navigation-view")
+        waitForScreenLog(app, "SwiftUIFirst:(none)")
+        app.buttons["swiftui_go_second"].tap()
+        waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst")
+        app.buttons["swiftui_back_second"].tap()
+        waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUISecond:SwiftUIFirst|SwiftUIFirst:SwiftUISecond")
+    }
+
     /// Every tab switch is one view of the tab it shows.
     func testSwitchingTabsReportsEachTab() {
         let app = launch("-autograph-swiftui-tabs")
@@ -906,6 +939,19 @@ final class SwiftUIScreensUITests: XCTestCase {
     func testRenamingAScreenUnderASheet() { checkRenameUnder("Open sheet") }
 
     func testRenamingAScreenUnderACover() { checkRenameUnder("Open cover") }
+
+    func testClosingASheetOrACoverIsNoNewView() {
+        let app = launch("-autograph-swiftui-tabs")
+        var expected = "Feed:(none)"
+        for opener in ["Open sheet", "Open cover"] {
+            app.buttons[opener].tap()
+            app.buttons["Close"].tap()
+            app.buttons["Save feed"].tap()
+            waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_feed on Feed")
+            expected += expected.hasSuffix("(none)") ? "|Modal:Feed|Part:Modal" : "|Modal:Part|Part:Modal"
+            waitForScreenLog(app, expected)
+        }
+    }
 
     func testRenamingAScreenFromAnAlertReportsItOnce() {
         let app = launch("-autograph-swiftui-tabs")
@@ -1353,22 +1399,4 @@ final class NativeScreensUITests: XCTestCase {
         app.tabBars.buttons["TabB"].tap()
         waitForScreenLog(app, "FirstScreen:(none)|TabAScreen:FirstScreen|TabBScreen:TabAScreen")
     }
-}
-
-final class ProbeCoveredUITests: XCTestCase {
-    private func run(_ taps: [String], _ expected: String) {
-        let app = XCUIApplication()
-        app.launchArguments = ["-autograph-swiftui-screens", "-probe-covered"]
-        app.launch()
-        let log = app.staticTexts["probe_log"]
-        waitForLabel(log, "A Detail:(none) B (none yet)")
-        for t in taps + ["Pop"] { app.buttons[t].firstMatch.tap(); sleep(1) }
-        sleep(2)
-        print("PROBERESULT \(taps) \(log.label)")
-        XCTAssertEqual(log.label, expected)
-    }
-    func testPop() { run([], "A Detail:(none)|Home:Detail B (none yet)") }
-    func testRename() { run(["Rename"], "A Detail:(none)|Renamed:Detail B (none yet)") }
-    func testSwap() { run(["Swap"], "A Detail:(none) B Detail:(none)|Home:Detail") }
-    func testBoth() { run(["Rename", "Swap"], "A Detail:(none) B Detail:(none)|Renamed:Detail") }
 }

@@ -177,6 +177,67 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         XCTAssertEqual(newStack.current().screen, "Home")
     }
 
+    private struct TwoPartScreen: View {
+        @ObservedObject var model: ScreenModel
+
+        var body: some View {
+            VStack {
+                Group {
+                    Text("A")
+                    if model.name == "both" { Text("B") }
+                }
+                .autographScreen("Home")
+            }
+            .autographScreenCapture(model.capture)
+        }
+    }
+
+    @MainActor
+    func testAScreenStaysWhenOneOfItsPartsLeaves() {
+        let tracker = RecordingTracker()
+        let stack = ScopeStack()
+        let model = ScreenModel(name: "both", capture: AutographScreenCapture(tracker: tracker, scopeStack: stack))
+        let window = host(TwoPartScreen(model: model))
+        defer { window.isHidden = true }
+        settle(tracker, count: 1)
+
+        model.name = "one"
+        settle(tracker, count: 1)
+
+        XCTAssertEqual(tracker.screens.map(\.name), ["Home"])
+        XCTAssertEqual(stack.current().screen, "Home")
+    }
+
+    private struct LoadingScreen: View {
+        @ObservedObject var model: ScreenModel
+
+        var body: some View {
+            VStack {
+                Group {
+                    if model.name == "loading" { ProgressView() } else { Text("Loaded") }
+                }
+                .autographScreen("Home")
+            }
+            .autographScreenCapture(model.capture)
+        }
+    }
+
+    @MainActor
+    func testAScreenStaysWhenItsContentIsReplaced() {
+        let tracker = RecordingTracker()
+        let stack = ScopeStack()
+        let model = ScreenModel(name: "loading", capture: AutographScreenCapture(tracker: tracker, scopeStack: stack))
+        let window = host(LoadingScreen(model: model))
+        defer { window.isHidden = true }
+        settle(tracker, count: 1)
+
+        model.name = "loaded"
+        settle(tracker, count: 1)
+
+        XCTAssertEqual(tracker.screens.map(\.name), ["Home"])
+        XCTAssertEqual(stack.current().screen, "Home")
+    }
+
     /// `model`'s screen with "Detail" pushed over it.
     @available(iOS 16.0, *)
     private struct CoveredScreen: View {

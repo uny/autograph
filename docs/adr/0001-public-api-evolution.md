@@ -469,6 +469,7 @@ ABI dump covers, so review enforces it (§1).
 | `ScreenHistory` | 2f |
 | `continueScreenVisit` | internal |
 | `emitScreenView` | internal |
+| `emitStartedScreenView` | internal |
 | `endScreenVisit` | internal |
 | `screenViewIdOf` | internal |
 | `startScreenVisit` | internal |
@@ -737,6 +738,12 @@ on this contract.
   the main thread's dictionary (`ProcessWideRegistry.kt`). Within a major version the keys and the
   objects stored under them do not change: a copy that stopped reading the old table would capture
   taps the app excluded, with nothing logged. `ProcessWideRegistryTest` pins both.
+
+- **So is the selector that marks the controller `.autographScreen` adds.** `AutographUI` puts an empty
+  view controller behind a SwiftUI screen, and `autograph-uikit`, possibly from another release, leaves
+  out every controller that responds to `autographIsScreenSignal`. Within a major version neither the
+  selector nor the class name `AutographScreenSignalController`, which the README gives to apps, changes.
+  `ScreenReportTests` pins both.
 
 ### 5. Removal goes through deprecation, from 1.0 onward
 

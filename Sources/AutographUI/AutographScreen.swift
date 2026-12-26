@@ -95,6 +95,10 @@ struct AutographScreenModifier: ViewModifier {
 /// `viewDidAppear`, from ``ScreenSignal``, says the screen is on display. It is not enough either: a lazy
 /// container or a paged `TabView` can take a view away and bring it back without UIKit noticing.
 ///
+/// On iOS 17, the root of a `NavigationStack` that starts with a path gets an onDisappear while it is
+/// covered and no onAppear when it is uncovered. So after an onDisappear that came while the screen was off
+/// display, UIKit's signal alone brings it back.
+///
 /// A class, so that both signals reach the same state whichever body they were captured in. Internal
 /// rather than private so its rules can be tested without a SwiftUI lifecycle.
 final class ScreenReport {
@@ -103,40 +107,47 @@ final class ScreenReport {
     // Between onAppear and onDisappear. Not the same as `view != nil`: a screen that appeared without a
     // capture has no `view`, and still has to be reported once it gets one.
     private var isShown = false
+    // SwiftUI took the screen away while UIKit still had it on display, so only SwiftUI can bring it back.
+    private var needsAppear = true
     // The ``ScreenSignal`` controllers there are, and those between UIKit's viewDidAppear and
     // viewDidDisappear. More than one when the content is a `Group`: SwiftUI gives each of its children a
     // background. The screen is on display while any of them is.
     private var signals: Set<ObjectIdentifier> = []
     private var signalsOnDisplay: Set<ObjectIdentifier> = []
+    private var hasHadSignal = false
 
-    // SwiftUI makes the controller before onAppear, and makes none where it does not support view
-    // controllers (a `UIHostingConfiguration` cell). There, onAppear is all there is to go by.
-    private var isOnDisplay: Bool { signals.isEmpty || !signalsOnDisplay.isEmpty }
-
-    private func trace(_ what: String) { print("PROBE \(ObjectIdentifier(self).hashValue % 100000) \(what) binding=\(binding?.name ?? "-") shown=\(isShown) signals=\(signals.count)/\(signalsOnDisplay.count) entered=\(view != nil)") }
+    // SwiftUI makes the controller before onAppear (measured on iOS 16.4, 17.5, 18.6 and 26.4), and makes
+    // none where it does not support view controllers (a `UIHostingConfiguration` cell). There, onAppear is
+    // all there is to go by.
+    private var isOnDisplay: Bool { !hasHadSignal || !signalsOnDisplay.isEmpty }
 
     func appeared(_ binding: ScreenBinding) {
-        trace("onAppear \(binding.name)"); defer { trace("  after onAppear") }
         isShown = true
+        needsAppear = false
         enter(binding)
     }
 
     func disappeared() {
-        trace("onDisappear")
         isShown = false
+        needsAppear = isOnDisplay
         leave()
     }
 
-    func signalMade(_ signal: AnyObject) { trace("made"); signals.insert(ObjectIdentifier(signal)) }
+    func signalMade(_ signal: AnyObject) {
+        hasHadSignal = true
+        signals.insert(ObjectIdentifier(signal))
+    }
 
     func signalDismantled(_ signal: AnyObject) {
-        trace("dismantled")
-        setOnDisplay(false, signal)
         signals.remove(ObjectIdentifier(signal))
+        // `Group { if isLoaded { Recipe() } else { ProgressView() } }` swaps its child, and the controller
+        // with it, on a screen that stays on display. The new one is made before the old one goes, but
+        // reports only after it.
+        if signalsOnDisplay == [ObjectIdentifier(signal)] { signalsOnDisplay.formUnion(signals) }
+        setOnDisplay(false, signal)
     }
 
     func setOnDisplay(_ onDisplay: Bool, _ signal: AnyObject) {
-        trace("display=\(onDisplay)"); defer { trace("  after display") }
         if onDisplay {
             signalsOnDisplay.insert(ObjectIdentifier(signal))
         } else {
@@ -144,41 +155,41 @@ final class ScreenReport {
         }
         if let view {
             view.setViewed(viewed: !signalsOnDisplay.isEmpty)
-        } else if onDisplay, isShown, let binding {
+        } else if onDisplay, !needsAppear, let binding {
+            isShown = true
             enter(binding)
         }
     }
 
     func changed(to new: ScreenBinding) {
-        trace("changed \(new.name)"); defer { trace("  after changed") }
         // Also runs for a screen that is mounted but covered, which nobody is viewing. One that had its
-        // onDisappear is reported by its next onAppear.
-        guard isShown else { return }
+        // onDisappear is reported under the new values when it comes back.
+        guard isShown else {
+            binding = new
+            return
+        }
         if let view, let binding, new.capture === binding.capture {
             self.binding = new
             view.renamed(name: new.name)
             return
         }
         leave()
-        if isOnDisplay {
-            enter(new)
-        } else {
-            // One covered by a deep link has had no onDisappear and gets no onAppear. Entering it on the
-            // new capture now could put its frame over the frame of the screen that is on display, so it
-            // enters when it is uncovered.
-            binding = new
-        }
+        binding = new
+        // One covered by a deep link has had no onDisappear and gets no onAppear. Entering it on the new
+        // capture now could put its frame over the frame of the screen that is on display, so it enters
+        // when it is uncovered.
+        if isOnDisplay { enter(new) }
     }
 
     private func enter(_ binding: ScreenBinding) {
         // Idempotent: a second onAppear with no onDisappear in between (SwiftUI can do this) must not
         // push a second frame.
         guard view == nil else { return }
+        self.binding = binding
         guard let capture = binding.capture else {
             AutographScreenDiagnostics.missingCapture(binding.name)
             return
         }
-        self.binding = binding
         view = capture.entering(name: binding.name)
         if isOnDisplay { view?.setViewed(viewed: true) }
     }
@@ -186,7 +197,6 @@ final class ScreenReport {
     private func leave() {
         view?.disappeared()
         view = nil
-        binding = nil
     }
 }
 

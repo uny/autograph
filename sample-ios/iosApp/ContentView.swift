@@ -506,9 +506,16 @@ let swiftUIScreensLaunchArgument = "-autograph-swiftui-screens"
 /// UIKit screen capture beside `.autographScreen`, as a hybrid app has it (#358).
 let swiftUIDeepLinkLaunchArgument = "-autograph-swiftui-deep-link"
 
+/// With `swiftUIDeepLinkLaunchArgument`: the path is there from the start, as when an app restores it.
+let swiftUIRestoredPathLaunchArgument = "-autograph-swiftui-restored-path"
+
 /// With `swiftUIScreensLaunchArgument`: two tabs, the first of which presents a sheet, a full-screen cover
 /// and an alert over itself (#358).
 let swiftUITabsLaunchArgument = "-autograph-swiftui-tabs"
+
+/// With `swiftUIScreensLaunchArgument`: the same screens in a `NavigationView`, the only navigation container
+/// before iOS 16.
+let swiftUINavigationViewLaunchArgument = "-autograph-swiftui-navigation-view"
 
 // `sample_shared` is this app's own Kotlin framework, so its captures are different types from the ones
 // `AutographUI` is built against. These are the lines the README asks such an app to write once.
@@ -555,12 +562,12 @@ struct SwiftUIScreensNavigation: View {
 
     var body: some View {
         Group {
-            if ProcessInfo.processInfo.arguments.contains("-probe-covered") {
-                ProbeCovered()
-            } else if isDeepLink {
+            if isDeepLink {
                 SwiftUIDeepLinkNavigation { nativeLog = $0 }
             } else if isTabs {
                 SwiftUITabs(captures: events.captures)
+            } else if ProcessInfo.processInfo.arguments.contains(swiftUINavigationViewLaunchArgument) {
+                NavigationView { SwiftUIFirstScreen() }.navigationViewStyle(.stack)
             } else {
                 NavigationStack { SwiftUIFirstScreen() }
             }
@@ -585,13 +592,15 @@ struct SwiftUIScreensNavigation: View {
     }
 }
 
-/// First, List and Detail, opened on Detail by a path set as First appears. Every level has a save button,
+/// First, List and Detail, opened on Detail by a path set as First appears or already there. Every level has a save button,
 /// whose click names the screen it was tapped on.
 @available(iOS 16.0, *)
 struct SwiftUIDeepLinkNavigation: View {
     let onNativeScreenLog: (String) -> Void
 
-    @State private var path: [String] = []
+    @State private var path: [String] = isRestored ? ["List", "Detail"] : []
+
+    private static let isRestored = ProcessInfo.processInfo.arguments.contains(swiftUIRestoredPathLaunchArgument)
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -678,6 +687,8 @@ struct SwiftUISecondScreen: View {
         VStack(spacing: 16) {
             Text("Second").accessibilityIdentifier("swiftui_second_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_second")
+            AutographButton("Save second", event: "Recipe Saved", target: "save_second") {}
+                .accessibilityIdentifier("save_second")
         }
         .autographScreen("SwiftUISecond")
     }
@@ -694,33 +705,6 @@ struct SwiftUIUntrackedScreen: View {
         VStack(spacing: 16) {
             Text("Untracked").accessibilityIdentifier("swiftui_untracked_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_untracked")
-        }
-    }
-}
-
-/// Home covered by Detail from the start (path preset), changed while covered, then popped by code.
-@available(iOS 16.0, *)
-struct ProbeCovered: View {
-    @StateObject private var a = SwiftUIScreensEvents()
-    @StateObject private var b = SwiftUIScreensEvents()
-    @State private var path = ["Detail"]
-    @State private var name = "Home"
-    @State private var swapped = false
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            Text("home").autographScreen(name)
-                .navigationDestination(for: String.self) { d in
-                    VStack(spacing: 16) {
-                        Button("Rename") { name = "Renamed" }
-                        Button("Swap") { swapped = true }
-                        Button("Pop") { path = [] }
-                    }.autographScreen(d)
-                }
-        }
-        .autographScreenCapture((swapped ? b : a).captures.screenCapture)
-        .safeAreaInset(edge: .bottom) {
-            Text("A \(a.screenLog) B \(b.screenLog)").accessibilityIdentifier("probe_log")
         }
     }
 }
