@@ -18,6 +18,9 @@
 - **Amended:** 2026-11-28. §1: CI runs the Swift API digester on every PR
   ([#341](https://github.com/uny/autograph/issues/341)). The owner decided that this gates 1.0
   ([#283](https://github.com/uny/autograph/issues/283#issuecomment-7237435102))
+- **Amended:** 2026-12-24. §2c and §2h cover the Swift protocols an app's own Kotlin framework
+  conforms to, and §4 the opt-out tables two copies of the library share
+  ([#345](https://github.com/uny/autograph/issues/345))
 
 ## Context
 
@@ -294,6 +297,13 @@ sample app's `SwiftUIExplicitTracker` implement every member of `Tracker`, inclu
 `close`, `flush` and `reset`, which have Kotlin default bodies. Swift source compatibility is
 part of the 1.0 contract, so the rule follows Swift, the stricter of the two languages.
 
+**The Swift products' own protocols are frozen the same way.** `AutographUI` and
+`AutographSegmentSwift` accept the classes of an app's own Kotlin framework through protocols that
+repeat the members of our Kotlin classes (#345). The app writes the conformances, as empty
+extensions. A new requirement breaks such an app unless its Kotlin framework already has the member,
+which depends on a version we do not control. So their requirements are frozen for the major version,
+and a Swift product that needs more of a class takes it through a second protocol.
+
 **Why `is` works for Swift.** This was measured with Kotlin/Native 2.3.21, using a
 `macos_arm64` framework called from Swift. A Kotlin `x is Cap` check, where `Cap` is a
 second exported interface, returns `true` for a Swift class that adopts `Cap`. That holds
@@ -554,6 +564,9 @@ their type, as above.
 | Declaration | Category |
 |:--|:--|
 | `AutographButton` | entry |
+| `AutographElementCapturing` | 2c |
+| `AutographScreenCapturing` | 2c |
+| `AutographScreenViewing` | 2c |
 | `AutographTracking` | 2a |
 | `autograph` | entry; `EnvironmentValues`, get-only outside the module |
 | `autographElementCapture` | entry; `View` |
@@ -566,7 +579,9 @@ their type, as above.
 
 | Declaration | Category |
 |:--|:--|
-| `AutographSegmentBridge` | 2f; its member set is `SegmentBridge`'s (2c) |
+| `AutographSegmentBridge` | 2f; its member set is `SegmentBridge`'s (2c), plus `connect(stamping:)` |
+| `AutographSegmentStamped` | 2c |
+| `AutographSegmentStamping` | 2c |
 
 Three judgement calls in these tables, each reversible before 1.0:
 
@@ -587,8 +602,8 @@ Three judgement calls in these tables, each reversible before 1.0:
 - **`AutographSegmentBridge` is 2f.** The app constructs it with `init(analytics:)`, which is frozen,
   and passes it on as a `SegmentBridge`. So its `NSObject` superclass and its `SegmentBridge`
   conformance are frozen too, along with the existing members that satisfy that protocol. A new
-  member of its own is additive, as in 2f. Those members are exactly `SegmentBridge`'s requirements,
-  which 2c freezes for the major version, so the bridge never has to grow to keep conforming. That
+  member of its own is additive, as in 2f; `connect(stamping:)` is one. The rest are exactly
+  `SegmentBridge`'s requirements, which 2c freezes for the major version, so the bridge never has to grow to keep conforming. That
   is also why its own tier cannot be weaker than `SegmentBridge`'s: a bridge that stopped
   conforming would break every app that uses the product. The `init()` the API digester lists is
   the implicit `NSObject` override. Swift cannot call it (measured: `AutographSegmentBridge()` is
@@ -637,7 +652,7 @@ for t in AutographUI AutographSegmentSwift; do
          sub(/[^A-Za-z0-9_].*/, "", n); print n }
        /^(public +)?extension / {
          ext = $0; sub(/^(public +)?extension +/, "", ext); sub(/[^A-Za-z0-9_.].*/, "", ext)
-         pub = ($0 ~ /^public/); inext = !(ext in own); next }
+         pub = ($0 ~ /^public/); inext = !(ext in own) && $0 !~ /\{ *\}$/; next }
        /^}/ { inext = 0 }
        inext && /^    / && (pub || /^    (@[A-Za-z]+ +)*(public|open) /) &&
          /^    (@[A-Za-z]+ +)*((public|open|internal\(set\)|static|nonisolated) +)*(func +|var +|let +|subscript *[(<])/ {
@@ -715,6 +730,13 @@ on this contract.
 - The measurement covers one Kotlin major (2.2.20 – 2.4.10); klib is not a frozen format.
   `fixtures/klib-diamond/run.sh` re-runs the whole matrix in about a minute — run it on a Kotlin
   bump, rather than assuming this bullet still holds.
+
+- **The iOS opt-out tables are a contract between copies of the library, and no ABI dump shows it.**
+  An app with its own Kotlin framework and the Swift package has two copies of `autograph-uikit` in
+  one process, possibly from different releases. They share their exclusions through two tables in
+  the main thread's dictionary (`ProcessWideRegistry.kt`). Within a major version the keys and the
+  objects stored under them do not change: a copy that stopped reading the old table would capture
+  taps the app excluded, with nothing logged. `ProcessWideRegistryTest` pins both.
 
 ### 5. Removal goes through deprecation, from 1.0 onward
 
