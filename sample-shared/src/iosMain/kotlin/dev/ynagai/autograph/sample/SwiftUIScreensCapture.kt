@@ -1,48 +1,34 @@
 package dev.ynagai.autograph.sample
 
 import dev.ynagai.autograph.context.ScopeStack
+import dev.ynagai.autograph.uikit.AutographElementCapture
 import dev.ynagai.autograph.uikit.AutographScreenCapture
-import dev.ynagai.autograph.uikit.AutographScreenView
 
 /**
- * Installs the SwiftUI-screens sample's [AutographScreenCapture] — #65's explicit `.autographScreen`
- * path — wired to a [LoggingTracker] that surfaces the cumulative `name:previous_screen` log for the
- * XCUITest. This is the SwiftUI counterpart to [installNativeScreensCapture]: the UIKit `viewDidAppear:`
- * swizzle can't see SwiftUI screens (each is one system-bundle `UIHostingController`, and
- * `NavigationStack` swaps destinations inside it), so they name themselves.
+ * The captures the SwiftUI-screens sample hands to the shipped `AutographUI` product, as an app with its
+ * own Kotlin framework does: they are `sample_shared` types, while `AutographUI` is built against
+ * `Autograph.xcframework` (#345). One tracker and one [ScopeStack] back both, so a click carries the
+ * screen that `.autographScreen` reported.
  *
- * The Swift side drives this **by name** — [swiftUIScreenAppeared] / [swiftUIScreenDisappeared] — so no
- * `autograph-uikit` type has to cross into the sample app; the [AutographScreenView] tokens are held
- * here, keyed by screen name. A shipped app instead uses the `AutographUI` product's `.autographScreen`
- * modifier, which holds the token in SwiftUI `@State`; this sample can't add that SwiftPM product
- * without pulling in the `Autograph` umbrella framework alongside `sample_shared`, so it drives the same
- * Kotlin facade directly. The lifecycle binding — `onAppear` → [AutographScreenCapture.appeared],
- * `onDisappear` → [AutographScreenView.disappeared] — is identical either way, which is what this
- * verifies through real NavigationStack navigation.
+ * [onScreenLog] receives the cumulative `name:previous_screen` log and [onClick] the last click's target
+ * and screen, for the XCUITest to read. SwiftUI screens name themselves because the UIKit `viewDidAppear:`
+ * swizzle can't see them: each is one system-bundle `UIHostingController`, and `NavigationStack` swaps
+ * destinations inside it.
  */
-public fun installSwiftUIScreensCapture(onScreenLog: (log: String) -> Unit) {
-    if (swiftUICapture != null) return
-    val scopeStack = ScopeStack()
-    val tracker = LoggingTracker(
+public class SwiftUIScreensCaptures(
+    onScreenLog: (log: String) -> Unit,
+    onClick: (target: String, screen: String) -> Unit,
+) {
+    private var log = noEventYet
+    private val scopeStack = ScopeStack()
+    private val tracker = LoggingTracker(
         onScreen = { name, properties ->
-            swiftUIScreenLog = appendScreenLog(swiftUIScreenLog, name, properties.reservedOrNone("previous_screen"))
-            onScreenLog(swiftUIScreenLog)
+            log = appendScreenLog(log, name, properties.reservedOrNone("previous_screen"))
+            onScreenLog(log)
         },
+        onTrack = { _, properties, target -> onClick(targetOrNoTarget(target), properties.reservedOrNone("screen")) },
     )
-    swiftUICapture = AutographScreenCapture(tracker = tracker, scopeStack = scopeStack)
-}
 
-/** Reports that the SwiftUI screen [name] appeared. Mirrors `.autographScreen`'s `onAppear`. */
-public fun swiftUIScreenAppeared(name: String) {
-    val capture = swiftUICapture ?: return
-    liveSwiftUIViews[name] = capture.appeared(name)
+    public val screenCapture: AutographScreenCapture = AutographScreenCapture(tracker, scopeStack)
+    public val elementCapture: AutographElementCapture = AutographElementCapture(tracker, scopeStack)
 }
-
-/** Reports that the SwiftUI screen [name] disappeared. Mirrors `.autographScreen`'s `onDisappear`. */
-public fun swiftUIScreenDisappeared(name: String) {
-    liveSwiftUIViews.remove(name)?.disappeared()
-}
-
-private var swiftUICapture: AutographScreenCapture? = null
-private val liveSwiftUIViews = mutableMapOf<String, AutographScreenView>()
-private var swiftUIScreenLog = noEventYet

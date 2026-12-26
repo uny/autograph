@@ -104,7 +104,8 @@ val tracker = Autograph {
 // dependency (AutographSegmentSwift product), then:
 let analytics = Analytics(configuration: Configuration(writeKey: "WRITE_KEY"))
 let bridge = AutographSegmentBridge(analytics: analytics)
-// Pass `bridge` to Kotlin's SegmentTransport(bridge) when constructing your Autograph tracker.
+// Pass `bridge` to Kotlin's SegmentTransport(bridge) when constructing your Autograph tracker. If the
+// tracker is built in your own Kotlin framework, see "iOS: with your own Kotlin framework" below.
 ```
 
 ```kotlin
@@ -175,13 +176,10 @@ AutographProvider(tracker, autocapture = Autocapture()) {
   by launch argument rather than in-app navigation (see `ContentView.swift`), so each is independent of
   taps on the others.
 
-  One of those screens — the explicit SwiftUI instrumentation sample — additionally links the shipped
-  `AutographUI` product, and therefore `Autograph.xcframework`, alongside `sample_shared`. That is the
-  only way to exercise `AutographButton` itself: unlike `.autographScreen`, it has no Kotlin half, so a
-  shape-identical copy driven through a `sample_shared` facade would verify only the copy. Building the
-  sample therefore needs `./gradlew :autograph-apple:assembleAutographReleaseXCFramework` first (see
-  [the note on the umbrella](#ios-autographsegmentswift) for why the two frameworks cannot share state —
-  that screen shares none, using its own tracker, stack and capture throughout).
+  Some of those screens additionally link the shipped `AutographUI` product, and therefore
+  `Autograph.xcframework`, alongside `sample_shared`. The SwiftUI navigation and opt-out screens use it
+  with `sample_shared`'s own captures, which is the setup [described below](#ios-with-your-own-kotlin-framework).
+  Building the sample therefore needs `./gradlew :autograph-apple:assembleAutographReleaseXCFramework` first.
 
 ### Scoped context
 
@@ -546,6 +544,8 @@ is no API yet for keeping a visit and attaching it to an event you send later �
 moved on, say — so such events cannot be joined to their visit by this id; key them on what they are
 about instead. It is also absent whenever the library cannot tie an event to one visit, listed in the
 [changelog](CHANGELOG.md).
+A SwiftUI screen that leaves before it was on display has no `Screen Viewed`, so an event sent from its
+`onAppear` carries an id that nothing else has.
 
 ## Default properties
 
@@ -1013,20 +1013,9 @@ identity: `SegmentTransport` has rotated the session before it calls it.
 
 `Autograph.xcframework` is a single umbrella framework carrying the whole Kotlin iOS surface — tracker
 core, the ambient scope/screen stack, UIKit capture, and the Segment bridge — emitted by the
-`autograph-apple` aggregation module. It has to be one framework: Kotlin/Native prefixes every exported
-Objective-C class with its framework's name, so splitting it would make a `Tracker` from one framework
-a different ObjC type than a `Tracker` from another, and a hybrid app uses more than one part together.
-
-**Splitting it also breaks the tap opt-out, silently and open.** Kotlin/Native embeds all reachable
-Kotlin code into *each* framework, so two frameworks carrying `autograph-uikit` carry two independent
-copies of its registries. Register a view or region through one and install tap capture through the
-other, and the resolver consults a registry that has never heard of your exclusion: taps you opted out of
-are captured, with nothing logged. Reach `registerAutographIgnoredView` / `.autographIgnore()` and
-`installAutographNativeTapCapture` through the same framework — which the umbrella gives you by
-construction, and which is why this repo's own sample registers through `sample_shared` (the framework it
-installs capture from) rather than through the umbrella, even though the sample app links both. Its one
-umbrella-linked screen is *explicit* instrumentation only: no capture is installed there and no registry
-is consulted, so there is nothing for a second copy to be out of step with.
+`autograph-apple` aggregation module. It has to be one framework: Kotlin/Native gives every framework its
+own copy of the Kotlin code and its own Objective-C classes, so splitting it would make a `Tracker` from
+one framework a different type from a `Tracker` from another, and an app uses more than one part together.
 
 `Package.swift` lives at the repository root (not a subdirectory) specifically so external apps
 can add it the normal way, `.package(url: "https://github.com/uny/autograph.git", from: "…")` —
@@ -1039,6 +1028,84 @@ Its `Autograph` binary target picks one of two sources depending on what's on di
   changes included.
 - **External consumers**: otherwise, falls back to a checksummed download from that version's
   GitHub Release asset (`Autograph.xcframework.zip`).
+
+## iOS: with your own Kotlin framework
+
+A Kotlin Multiplatform app usually builds its own framework (`Shared` here), and its tracker and
+`ScopeStack` live there. The Swift products are built against `Autograph.xcframework`, whose classes are
+different types, so `Shared`'s objects need a short declaration before the Swift products accept them.
+
+Export the Autograph modules from your framework, so that Swift sees their classes:
+
+```kotlin
+// shared/build.gradle.kts — each exported module must also be an `api` dependency of iosMain
+it.binaries.framework {
+    baseName = "Shared"
+    export("dev.ynagai.autograph:autograph-core:<version>")
+    export("dev.ynagai.autograph:autograph-context:<version>")
+    export("dev.ynagai.autograph:autograph-uikit:<version>")
+    export("dev.ynagai.autograph:autograph-segment:<version>") // for the Segment transport
+}
+```
+
+For `AutographUI`, declare that your captures have the members it needs. The extensions are empty because
+they do. Name the module on both sides, as here: without it the compiler warns about the conformance.
+
+```swift
+import AutographUI
+import Shared
+
+extension Shared.AutographScreenView: AutographUI.AutographScreenViewing {}
+extension Shared.AutographScreenCapture: AutographUI.AutographScreenCapturing {}
+extension Shared.AutographElementCapture: AutographUI.AutographElementCapturing {}
+```
+
+`.autographScreenCapture(_:)` and `.autographElementCapture(_:)` then take your captures, and everything in
+the two sections below works as written.
+
+For `AutographSegmentSwift`, write a bridge for your framework's `SegmentBridge` that forwards to
+`AutographSegmentBridge`, and pass it to your `SegmentTransport`:
+
+```swift
+import AutographSegmentSwift
+import Segment
+import Shared
+
+extension Shared.SegmentStamp: AutographSegmentSwift.AutographSegmentStamped {}
+extension Shared.SegmentStamper: AutographSegmentSwift.AutographSegmentStamping {}
+
+final class AppSegmentBridge: NSObject, Shared.SegmentBridge {
+    private let segment: AutographSegmentBridge
+
+    init(analytics: Analytics) { segment = AutographSegmentBridge(analytics: analytics) }
+
+    func connect(stamper: Shared.SegmentStamper) { segment.connect(stamping: stamper) }
+    func track(name: String, propertiesJson: String, metadataJson: String) {
+        segment.track(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func screen(name: String, propertiesJson: String, metadataJson: String) {
+        segment.screen(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func identify(userId: String, traitsJson: String) {
+        segment.identify(userId: userId, traitsJson: traitsJson)
+    }
+    func flush() { segment.flush() }
+    func reset() { segment.reset() }
+}
+```
+
+[Opting out of tap capture](#ios-excluding-native-content-from-tap-capture) needs no declaration: an
+exclusion made through either framework applies to a tap capture installed from the other.
+
+- **Use the same Autograph version for the Swift package and your Kotlin dependencies.** In particular, up
+  to 0.14.0 an exclusion was visible only to its own framework: `.autographIgnore()` compiled and excluded
+  nothing. Both sides must be newer than that.
+- **Install each capture from your framework only.** Everything except the exclusions is still separate per
+  framework, including the tracker, the `ScopeStack` and the tap capture itself.
+- The app carries two Kotlin runtimes, its own and the one in `Autograph.xcframework`, and grows
+  accordingly.
+
+An app without Kotlin code of its own needs none of this: it uses `Autograph.xcframework`'s types directly.
 
 ## iOS: SwiftUI clicks with `AutographButton`
 
@@ -1145,12 +1212,12 @@ Map *subtype* unchecked, and reading it there is a SIGSEGV rather than a catchab
 > SwiftUI shell. A **pure-Swift** app (no KMP module) can already implement `SegmentBridge`
 > (`AutographSegmentSwift`) and use `.autographScreen` (`AutographUI`), but there is not yet a
 > Swift-idiomatic way to *construct* a `Tracker` — tracked as its own epic in
-> [#94](https://github.com/uny/autograph/issues/94). The snippets below assume the hybrid shape.
+> [#94](https://github.com/uny/autograph/issues/94). The snippets below assume the hybrid shape, with
+> [the declarations it needs](#ios-with-your-own-kotlin-framework) in place.
 
 Native screen capture auto-emits `Screen Viewed` for UIKit `UIViewController` transitions (an opt-in
-`viewDidAppear:` swizzle). It cannot see **SwiftUI** screens: every SwiftUI screen is one
-system-bundle `UIHostingController`, and `NavigationStack` swaps its destinations inside that single
-host with no per-destination `viewDidAppear:`. So SwiftUI screens name themselves, using the
+`viewDidAppear:` swizzle). It cannot name **SwiftUI** screens: the controllers SwiftUI hosts them in are
+system classes, which say nothing about the screen. So SwiftUI screens name themselves, using the
 `AutographUI` product:
 
 ```kotlin
@@ -1173,6 +1240,22 @@ RecipeDetail().autographScreen("RecipeDetail")         // on each screen
 A missing `.autographScreenCapture(_:)` is **loud** — it traps in debug and logs a fault in release,
 rather than silently dropping every screen view.
 
+**When a screen is recorded.** `Screen Viewed` is sent when SwiftUI has called `onAppear` and UIKit reports
+the screen as on display, which is after the transition to it. Events during the transition already carry a
+screen that is pushed or presented. A screen that is covered before it was on display is not recorded: with a
+deep link that opens `Detail` over `Home`, `Home` is recorded when the user goes back to it, and events carry
+it from then on.
+
+A screen under a sheet or a `fullScreenCover` still counts as on display. Closing what covers it is not a new
+view, and a new name for it is recorded at once. In a `UIHostingConfiguration` cell there is no UIKit report,
+so `onAppear` alone decides.
+
+**Other SDKs' automatic screen tracking.** `.autographScreen` puts an empty `UIViewController` behind the
+screen to learn when it is on display. Autograph's own native capture ignores it if the Kotlin side is newer
+than 0.14.0, so update the Swift package and the Kotlin dependencies together. Another SDK that tracks every
+`UIViewController` may list it, as `AutographScreenSignalController`. If that SDK can exclude a class, exclude
+this one. No other SDK has been tested.
+
 **Hybrid double-emit.** If you host a `.autographScreen` SwiftUI screen inside an *app-bundle*
 `UIViewController` (not a plain `UIHostingController`, which the swizzle already skips) while native
 screen capture is also installed, both could report that screen. Return `null` from that controller's
@@ -1183,6 +1266,10 @@ screen capture is also installed, both could report that screen. Return `null` f
 The native counterpart of Compose's `Modifier.autographIgnore()` — a **privacy** control for subtrees
 that must not be autocaptured (a payment field, anything sensitive). Explicit `trackClick` inside an
 excluded subtree still fires; only *ambient* tap autocapture is suppressed.
+
+An exclusion holds for the whole process, so it does not matter which framework installed the tap capture
+if your app has [its own Kotlin framework](#ios-with-your-own-kotlin-framework). Both must be newer than
+0.14.0.
 
 ```swift
 import AutographUI

@@ -36,10 +36,13 @@ final class dev.ynagai.autograph.uikit/AutographScreenCapture { // dev.ynagai.au
     constructor <init>(dev.ynagai.autograph/Tracker, dev.ynagai.autograph.context/ScopeStack) // dev.ynagai.autograph.uikit/AutographScreenCapture.<init>|<init>(dev.ynagai.autograph.Tracker;dev.ynagai.autograph.context.ScopeStack){}[0]
 
     final fun appeared(kotlin/String): dev.ynagai.autograph.uikit/AutographScreenView // dev.ynagai.autograph.uikit/AutographScreenCapture.appeared|appeared(kotlin.String){}[0]
+    final fun entering(kotlin/String): dev.ynagai.autograph.uikit/AutographScreenView // dev.ynagai.autograph.uikit/AutographScreenCapture.entering|entering(kotlin.String){}[0]
 }
 
 final class dev.ynagai.autograph.uikit/AutographScreenView { // dev.ynagai.autograph.uikit/AutographScreenView|null[0]
     final fun disappeared() // dev.ynagai.autograph.uikit/AutographScreenView.disappeared|disappeared(){}[0]
+    final fun renamed(kotlin/String) // dev.ynagai.autograph.uikit/AutographScreenView.renamed|renamed(kotlin.String){}[0]
+    final fun setViewed(kotlin/Boolean) // dev.ynagai.autograph.uikit/AutographScreenView.setViewed|setViewed(kotlin.Boolean){}[0]
 }
 
 final class dev.ynagai.autograph.uikit/AxPoint { // dev.ynagai.autograph.uikit/AxPoint|null[0]

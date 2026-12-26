@@ -8,6 +8,49 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
+### Added
+
+- **The Swift products accept captures from an app's own Kotlin framework** ([#345]). The README told a
+  Kotlin Multiplatform app to pass its own `AutographScreenCapture`, `AutographElementCapture` and
+  `SegmentStamper` to `AutographUI` and `AutographSegmentSwift`, but those are different types from
+  `Autograph.xcframework`'s, so it did not compile. The app now declares that its types conform to
+  `AutographScreenCapturing`, `AutographScreenViewing`, `AutographElementCapturing`,
+  `AutographSegmentStamping` and `AutographSegmentStamped`, with empty extensions, and forwards its
+  `SegmentBridge` to `AutographSegmentBridge.connect(stamping:)`. The README's "iOS: with your own Kotlin
+  framework" has the code. Apps that use `Autograph.xcframework`'s types directly change nothing.
+
+### Fixed
+
+- **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
+  capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
+  for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
+  now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
+  dependencies together: an older version on either side does not share them.
+- **SwiftUI: `.autographScreen(_:)` records a screen once it is on display** ([#358]). It went by SwiftUI's
+  `onAppear` alone, which also fires for screens nobody sees and does not fire again for some that come
+  back:
+  - Going back to the first screen after a deep link that opened as it appeared recorded nothing, and the
+    next screen's `previous_screen` was wrong.
+  - A back swipe that was cancelled recorded the screen beneath it.
+  - Pushing several screens at once recorded each of them, and taps could name one that was covered.
+  - A new name for a screen under a sheet took over the taps in the sheet.
+
+  `Screen Viewed` is now sent after the transition to the screen instead of at its start, and a screen that
+  is covered before anyone sees it is not recorded until it is uncovered. `AutographScreenCapture.entering`,
+  `AutographScreenView.setViewed` and `AutographScreenView.renamed` are new, for the modifier. An empty
+  `UIViewController` behind each screen gives the signal. Autograph's native screen capture ignores it, from
+  this version on: update the Swift package and the Kotlin dependencies together. Another SDK that tracks
+  every view controller may need to exclude `AutographScreenSignalController`.
+- **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
+  reports from `.autographScreen(_:)`:
+  - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
+    carried the same late name.
+  - After a new capture was passed to `.autographScreenCapture(_:)`, for example on logout, the screen
+    view went to the old tracker and the new one got nothing.
+  - Either change on a screen covered by a `NavigationStack` push reported that screen as viewed, and a
+    new name also took over the taps of the screen on top. A covered screen is now reported when it is
+    shown again.
+
 ## [0.14.0] - 2026-12-18
 
 ### Removed
@@ -2043,4 +2086,7 @@ Initial release.
 [#299]: https://github.com/uny/autograph/issues/299
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
+[#355]: https://github.com/uny/autograph/pull/355
+[#358]: https://github.com/uny/autograph/issues/358

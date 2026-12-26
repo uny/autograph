@@ -44,7 +44,7 @@ public struct AutographTracking {
     /// Nil when no ``SwiftUICore/View/autographElementCapture(_:)`` is above this view. Deliberately
     /// nil rather than a no-op capture, so a forgotten call is distinguishable from a working one and
     /// can be reported instead of silently dropping every event.
-    internal var capture: AutographElementCapture?
+    internal var capture: (any AutographElementCapturing)?
 
     /// The lexically accumulated scope — see the type's doc for why this does not come from the stack.
     internal var scope: [String: String] = [:]
@@ -141,6 +141,12 @@ public extension View {
     /// Provides the `AutographElementCapture` that ``SwiftUICore/EnvironmentValues/autograph`` records
     /// through. Set it once, above every instrumented control in the tree.
     func autographElementCapture(_ capture: AutographElementCapture) -> some View {
+        transformEnvironment(\.autograph) { $0.capture = capture }
+    }
+
+    /// ``SwiftUICore/View/autographElementCapture(_:)`` for a capture from the app's own Kotlin framework.
+    /// See ``AutographElementCapturing``.
+    func autographElementCapture<Capture: AutographElementCapturing>(_ capture: Capture) -> some View {
         transformEnvironment(\.autograph) { $0.capture = capture }
     }
 
