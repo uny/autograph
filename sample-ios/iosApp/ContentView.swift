@@ -772,17 +772,36 @@ struct ProbeStack: View {
     init(scenario: String, step: Int) {
         self.scenario = scenario
         self.step = step
-        _path = State(initialValue: scenario == "restored" ? ["List", "Detail"] : [])
+        _path = State(initialValue: scenario.hasPrefix("restored") ? ["List", "Detail"] : [])
     }
 
     var body: some View {
         NavigationStack(path: $path) {
-            Text("h").autographScreen("Home").navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+            if scenario == "deeplinkplain" {
+                Text("h").navigationDestination(for: String.self) { Text($0) } // control: no Autograph modifier
+            } else {
+                Text("h").autographScreen("Home").navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+            }
         }
-        .onAppear { if scenario == "deeplink" { path = ["List", "Detail"] } }
+        .onAppear { if scenario.hasPrefix("deeplink") { path = ["List", "Detail"] } }
         .onChange(of: step) { s in
-            if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
+            if scenario.hasSuffix("back") || scenario == "deeplinkplain" { // what the back button does
+                let nav = probeNavigationController()
+                probeLog("before back \(s): path=\(path) depth=\(nav?.viewControllers.count ?? -1)")
+                nav?.popViewController(animated: true)
+            } else if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
             probeLog("path after step \(s): \(path)")
         }
     }
+}
+
+func probeNavigationController() -> UINavigationController? {
+    func find(_ vc: UIViewController?) -> UINavigationController? {
+        guard let vc else { return nil }
+        if let nav = vc as? UINavigationController { return nav }
+        for child in vc.children { if let nav = find(child) { return nav } }
+        return nil
+    }
+    return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        .compactMap { find($0.rootViewController) }.first
 }
