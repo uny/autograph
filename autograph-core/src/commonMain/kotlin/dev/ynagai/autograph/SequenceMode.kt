@@ -32,8 +32,8 @@ public sealed interface SeqPersistence {
 
     /**
      * Persist a high-water mark every [chunk] events. On a cold start the counter skips
-     * to the next chunk boundary: duplicates are impossible, but a crash can introduce
-     * an artificial gap of at most [chunk]. Prefer [EveryEvent] unless events are
+     * to the next chunk boundary: duplicates are impossible, but every restart, not
+     * only one after a crash, leaves an artificial gap of at most [chunk]. Prefer [EveryEvent] unless events are
      * extremely frequent.
      *
      * Session activity is persisted at each chunk boundary and whenever the app is
