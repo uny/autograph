@@ -628,7 +628,8 @@ struct SwiftUIDeepLinkNavigation: View {
     }
 }
 
-/// Pages One and Two, and Detail pushed over them, which goes back to Two.
+/// Pages One and Two, and Detail pushed over them, which can turn the page. Going back is left to the back
+/// button: on iOS 17.5 and 18.6, changing the page and the path in one update left the page as it was.
 @available(iOS 16.0, *)
 struct SwiftUIPages: View {
     @State private var path: [String] = []
@@ -644,11 +645,7 @@ struct SwiftUIPages: View {
             }
             .tabViewStyle(.page)
             .navigationDestination(for: String.self) { name in
-                Button("Back to Two") {
-                    page = "Two"
-                    path = []
-                }
-                .autographScreen(name)
+                Button("Turn to Two") { page = "Two" }.autographScreen(name)
             }
         }
     }
