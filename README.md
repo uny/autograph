@@ -1252,14 +1252,21 @@ SwiftUI's `onAppear` and `onDisappear`, which do not always match what is on dis
 
 - **A deep link or a restored path** that opens with a screen pushed over others can record the covered
   screens as viewed. Going back to one of them may not be recorded. A later `previous_screen` can then be
-  wrong.
-- **A back swipe that the user cancels** records the screen beneath, once for each cancelled swipe.
+  wrong. After a restored path on iOS 16.4, taps on every screen of that path also carried the name of the root
+  screen.
+- **A back swipe that the user cancels** can record the screen beneath, again for each cancelled swipe, and
+  later screen views can lose their `previous_screen`.
 - **A screen that gets a new name while a sheet or a full-screen cover is over it** is recorded, and takes over
   the taps made in the sheet or cover.
 
-So do not read a `Screen Viewed` from SwiftUI as proof that the user saw the screen. Pushing, going back,
-switching tabs, and opening a sheet or a cover are recorded as you would expect. This was measured on iOS 16.4,
-17.5, 18.6 and 26.4 simulators. iOS 15 is supported but was not measured.
+A screen view recorded this way looks like any other: it has its own `screen_view_id` and the covered screen's
+scope. So do not read a `Screen Viewed` from SwiftUI as proof that the user saw the screen.
+
+Pushing, going back, switching tabs, and opening a sheet or a cover are recorded as you would expect. Closing a
+sheet does not record the screen under it again, so the next screen view has the sheet as its
+`previous_screen`. This was measured on iOS 16.4, 17.5, 18.6 and 26.4 simulators, except the cancelled swipe,
+which was not measured on 16.4, and the new name under a sheet, which was measured on 26.4 only. iOS 15 is
+supported but was not measured.
 
 A later 1.x release may correct these cases, which changes how many screen views are recorded, when, and in what
 order. Do not rely on a screen view being recorded at `onAppear`.
