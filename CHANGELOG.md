@@ -19,6 +19,12 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   `SegmentBridge` to `AutographSegmentBridge.connect(stamping:)`. The README's "iOS: with your own Kotlin
   framework" has the code. Apps that use `Autograph.xcframework`'s types directly change nothing.
 
+### Documentation
+
+- **The known limits of `.autographScreen(_:)` are written down** ([#358]). The README lists where a SwiftUI
+  screen is recorded without being seen, or missed. ADR 0001 §6 says that a minor release may correct such
+  recordings.
+
 ### Fixed
 
 - **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
@@ -2074,3 +2080,4 @@ Initial release.
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
 [#355]: https://github.com/uny/autograph/pull/355
+[#358]: https://github.com/uny/autograph/issues/358

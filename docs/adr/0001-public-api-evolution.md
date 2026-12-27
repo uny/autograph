@@ -762,6 +762,23 @@ once 1.0 ships:
   (§1) forbids within a major version.
 - `@AutographInternalApi` declarations are exempt, as they are from every other rule here.
 
+### 6. A wrong recording may be corrected in a minor release
+
+The tiers in §1 cover declarations. They do not promise that an event recorded by mistake stays.
+
+- What an event means is what its documentation says, not the callback that triggers it today. `Screen Viewed`
+  from `.autographScreen` stands for a screen the user is looking at. That it is recorded from SwiftUI's
+  `onAppear` is the current implementation.
+- A minor release may correct events that do not match their documented meaning, even though this changes how
+  many are recorded, when, in what order, and their `previous_screen`. The CHANGELOG entry says what changes in
+  the data, so that a step in a dashboard can be explained.
+- Changing the documented meaning itself is a breaking change, and waits for a major release.
+- A correction that needs more from a protocol frozen by §2c takes a second protocol. An app that has not declared
+  the new conformance keeps the old behavior, so the known errors stay in the README until the next major.
+
+[#358](https://github.com/uny/autograph/issues/358) is the first case: 1.0 ships with it, and the README lists
+what is recorded wrongly.
+
 ## Consequences
 
 - The one irreversible item — `Envelope`/`SessionInfo` construction — is settled before the

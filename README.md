@@ -1246,6 +1246,24 @@ RecipeDetail().autographScreen("RecipeDetail")         // on each screen
 A missing `.autographScreenCapture(_:)` is **loud** — it traps in debug and logs a fault in release,
 rather than silently dropping every screen view.
 
+**Known limits.** `.autographScreen` stands for the screen the user is looking at. Today it learns that from
+SwiftUI's `onAppear` and `onDisappear`, which do not always match what is on display
+([#358](https://github.com/uny/autograph/issues/358)):
+
+- **A deep link or a restored path** that opens with a screen pushed over others can record the covered
+  screens as viewed. Going back to one of them may not be recorded. A later `previous_screen` can then be
+  wrong.
+- **A back swipe that the user cancels** records the screen beneath, once for each cancelled swipe.
+- **A screen that gets a new name while a sheet or a full-screen cover is over it** is recorded, and takes over
+  the taps made in the sheet or cover.
+
+So do not read a `Screen Viewed` from SwiftUI as proof that the user saw the screen. Pushing, going back,
+switching tabs, and opening a sheet or a cover are recorded as you would expect. This was measured on iOS 16.4,
+17.5, 18.6 and 26.4 simulators. iOS 15 is supported but was not measured.
+
+A later 1.x release may correct these cases, which changes how many screen views are recorded, when, and in what
+order. Do not rely on a screen view being recorded at `onAppear`.
+
 **Hybrid double-emit.** If you host a `.autographScreen` SwiftUI screen inside an *app-bundle*
 `UIViewController` (not a plain `UIHostingController`, which the swizzle already skips) while native
 screen capture is also installed, both could report that screen. Return `null` from that controller's

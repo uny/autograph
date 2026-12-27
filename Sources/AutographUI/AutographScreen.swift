@@ -31,9 +31,12 @@ public extension View {
         environment(\.autographScreenCapture, capture)
     }
 
-    /// Reports this view as a screen named [name] while it is on screen: a `Screen Viewed` on appear
-    /// (carrying the previous screen), a screen frame pushed onto the shared stack so taps under it
-    /// carry the screen, and the frame removed on disappear.
+    /// Reports this view as a screen named `name` while it is on screen: one `Screen Viewed`, carrying the
+    /// previous screen, and the screen's name on the taps made while it is up.
+    ///
+    /// SwiftUI's `onAppear` and `onDisappear` currently decide when that is. They also run for some screens
+    /// nobody sees, and miss some returns: see "Known limits" under "iOS: SwiftUI screens" in the README. The
+    /// signal is not part of the API, and a 1.x release may replace it.
     ///
     /// Requires ``SwiftUICore/View/autographScreenCapture(_:)`` above it; without it, this warns (and
     /// traps in debug) rather than silently doing nothing.
