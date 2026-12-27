@@ -80,9 +80,3 @@ jobs:
       - name: SwiftUI screen UI tests
         if: ${{ !cancelled() && env.UDID != '' && !startsWith(matrix.ios, '15') && !startsWith(matrix.ios, '16') }}
         run: xcodebuild test-without-building -collect-test-diagnostics never -xctestrun dd-app/Build/Products/*.xctestrun -destination "id=$UDID" -only-testing:iosAppUITests/SwiftUIScreensUITests
-      - name: Trace
-        if: ${{ !cancelled() && env.UDID != '' }}
-        run: |
-          bash .github/zprobe/run.sh "$UDID"
-          ls -t ~/Library/Logs/DiagnosticReports | head -5
-          f=$(ls -t ~/Library/Logs/DiagnosticReports/P-* 2>/dev/null | head -1); [ -z "$f" ] || head -c 3000 "$f"

@@ -784,6 +784,7 @@ struct ProbeAuto: View {
             Text("home").autographScreen("Home")
                 .sheet(isPresented: .constant(step == 1)) { Text("s").autographScreen("Sheet").autographScreenCapture(events.captures.screenCapture) }
                 .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").autographScreen("Cover").autographScreenCapture(events.captures.screenCapture) }
+        case "nonfwd": ProbeNonForwarding(capture: events.captures.screenCapture)
         case "swap":
             VStack { Group { if step == 0 { ProgressView() } else { Text("x") } }.autographScreen("Home") }
         default:
@@ -797,6 +798,7 @@ struct ProbeStack: View {
     let scenario: String
     let step: Int
     @State private var path: [String]
+    @State private var page = 1
 
     init(scenario: String, step: Int) {
         self.scenario = scenario
@@ -806,7 +808,10 @@ struct ProbeStack: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            if scenario == "deeplinkplain" {
+            if scenario == "pages" {
+                TabView(selection: $page) { Text("1").autographScreen("One").tag(1); Text("2").autographScreen("Two").tag(2) }
+                    .tabViewStyle(.page).navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+            } else if scenario == "deeplinkplain" {
                 Text("h").navigationDestination(for: String.self) { Text($0) } // control: no Autograph modifier
             } else {
                 Text("h").autographScreen("Home").navigationDestination(for: String.self) { Text($0).autographScreen($0) }
@@ -818,10 +823,27 @@ struct ProbeStack: View {
                 let nav = probeNavigationController()
                 probeLog("before back \(s): path=\(path) depth=\(nav?.viewControllers.count ?? -1)")
                 nav?.popViewController(animated: true)
+            } else if scenario == "restoredagain" { path = s == 2 ? ["Detail"] : []
+            } else if scenario == "pages" { if s == 1 { path = ["Detail"] } else if s == 2 { page = 2 } else { path = [] }
             } else if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
             probeLog("path after step \(s): \(path)")
         }
     }
+}
+
+struct ProbeNonForwarding: UIViewControllerRepresentable {
+    let capture: sample_shared.AutographScreenCapture
+    final class Container: UIViewController {
+        override var shouldAutomaticallyForwardAppearanceMethods: Bool { false }
+        override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); children.forEach { $0.beginAppearanceTransition(true, animated: a) } }
+        override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); children.forEach { $0.endAppearanceTransition() } }
+    }
+    func makeUIViewController(context: Context) -> Container {
+        let c = Container(), child = UIHostingController(rootView: Text("c").autographScreen("Child").autographScreenCapture(capture))
+        c.addChild(child); c.view.addSubview(child.view); child.view.frame = UIScreen.main.bounds; child.didMove(toParent: c)
+        return c
+    }
+    func updateUIViewController(_ c: Container, context: Context) {}
 }
 
 func probeNavigationController() -> UINavigationController? {

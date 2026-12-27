@@ -9,10 +9,13 @@ want() { case $1 in
   tabs) echo 'A:(none)|B:A|A:B|B:A';;
   sheet) echo 'Home:(none)|Sheet:Home|Cover:Sheet';;
   deeplinkplain) echo '(none yet)';;
+  restoredagain) echo 'Detail:(none)|Home:Detail|Detail:Home|Home:Detail';;
+  pages) echo 'One:(none)|Detail:One|Two:Detail';;
+  nonfwd) echo 'Child:(none)';;
   swap) echo 'Home:(none)';; esac; }
 bad=0
 data=$(xcrun simctl get_app_container "$1" "$id" data)
-for s in ${SCENARIOS:-deeplinkback deeplinkback deeplinkback restoredback deeplinkplain deeplink restored push}; do
+for s in ${SCENARIOS:-deeplinkback restoredback restored restoredagain pages nonfwd push navview tabs sheet swap}; do
   rm -f "$data/Documents/probe.txt"
   xcrun simctl launch --console --terminate-running-process "$1" "$id" -autograph-swiftui-screens -probe-auto $s > out.txt 2>&1 &
   p=$!; for _ in $(seq 60); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null
