@@ -548,7 +548,7 @@ final class SwiftUIScreensEvents: ObservableObject {
 struct SwiftUIScreensView: View {
     var body: some View {
         if let i = ProcessInfo.processInfo.arguments.firstIndex(of: "-probe-auto") {
-            ProbeAuto(scenario: ProcessInfo.processInfo.arguments[i + 1])
+            ProbeAuto(scenario: ProcessInfo.processInfo.arguments[i + 1].replacingOccurrences(of: "@main", with: ""))
         } else if #available(iOS 16.0, *) {
             SwiftUIScreensNavigation()
         } else {
@@ -754,6 +754,7 @@ struct ProbeAuto: View {
     @State private var step = 0
 
     var body: some View {
+        let _ = (probeCapture = events.captures.screenCapture)
         content
             .autographScreenCapture(events.captures.screenCapture)
             .task {
@@ -772,21 +773,21 @@ struct ProbeAuto: View {
         switch scenario {
         case "navview":
             NavigationView {
-                VStack { NavigationLink("go", isActive: .constant(step == 1 || step == 3)) { Text("d").autographScreen("Detail") } }
-                    .autographScreen("Home")
+                VStack { NavigationLink("go", isActive: .constant(step == 1 || step == 3)) { Text("d").modifier(ProbeRaw(name: "Detail")) } }
+                    .modifier(ProbeRaw(name: "Home"))
             }.navigationViewStyle(.stack)
         case "tabs":
             TabView(selection: .constant(step % 2)) {
-                Text("a").autographScreen("A").tag(0).tabItem { Text("A") }
-                Text("b").autographScreen("B").tag(1).tabItem { Text("B") }
+                Text("a").modifier(ProbeRaw(name: "A")).tag(0).tabItem { Text("A") }
+                Text("b").modifier(ProbeRaw(name: "B")).tag(1).tabItem { Text("B") }
             }
         case "sheet":
-            Text("home").autographScreen("Home")
-                .sheet(isPresented: .constant(step == 1)) { Text("s").autographScreen("Sheet").autographScreenCapture(events.captures.screenCapture) }
-                .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").autographScreen("Cover").autographScreenCapture(events.captures.screenCapture) }
+            Text("home").modifier(ProbeRaw(name: "Home"))
+                .sheet(isPresented: .constant(step == 1)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
+                .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").modifier(ProbeRaw(name: "Cover")).autographScreenCapture(events.captures.screenCapture) }
         case "nonfwd": ProbeNonForwarding(capture: events.captures.screenCapture)
         case "swap":
-            VStack { Group { if step == 0 { ProgressView() } else { Text("x") } }.autographScreen("Home") }
+            VStack { Group { if step == 0 { ProgressView() } else { Text("x") } }.modifier(ProbeRaw(name: "Home")) }
         default:
             if #available(iOS 16.0, *) { ProbeStack(scenario: scenario, step: step) } else { Text("n/a") }
         }
@@ -803,7 +804,7 @@ struct ProbeStack: View {
     init(scenario: String, step: Int) {
         self.scenario = scenario
         self.step = step
-        _path = State(initialValue: scenario.hasPrefix("restored") ? ["List", "Detail"] : [])
+        _path = State(initialValue: scenario.hasPrefix("restored") ? ["List", "Detail"] : scenario == "pagesdeep" ? ["Detail"] : [])
     }
 
     var body: some View {
@@ -819,7 +820,7 @@ struct ProbeStack: View {
             } else if scenario == "deeplinkplain" {
                 Text("h").navigationDestination(for: String.self) { Text($0) } // control: no Autograph modifier
             } else {
-                Text("h").autographScreen("Home").navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+                Text("h").modifier(ProbeRaw(name: "Home")).navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
             }
         }
         .onAppear { if scenario.hasPrefix("deeplink") { path = ["List", "Detail"] } }
@@ -829,10 +830,27 @@ struct ProbeStack: View {
                 probeLog("before back \(s): path=\(path) depth=\(nav?.viewControllers.count ?? -1)")
                 nav?.popViewController(animated: true)
             } else if scenario == "restoredagain" { path = s == 2 ? ["Detail"] : []
+            } else if scenario == "pagesturn" { page = s % 2 == 1 ? 2 : 1
+            } else if scenario == "pagesdeep" { if s == 1 { path = [] } else if s == 2 { path = ["Detail"] } else { path = [] }
             } else if scenario.hasPrefix("pages") || scenario.hasPrefix("lazy") { if s == 1 { path = ["Detail"] } else if s == 2 { if !scenario.hasSuffix("plain") { page = 2 } } else { path = [] }
             } else if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
             probeLog("path after step \(s): \(path)")
         }
+    }
+}
+
+let probeUsesMain = ProcessInfo.processInfo.arguments.contains { $0.hasSuffix("@main") }
+var probeCapture: sample_shared.AutographScreenCapture?
+
+/// `.autographScreen`, or with "@main" the rule on main: onAppear and onDisappear alone.
+struct ProbeRule: ViewModifier {
+    let name: String
+    @State private var view: sample_shared.AutographScreenView?
+    func body(content: Content) -> some View {
+        if probeUsesMain {
+            content.onAppear { if view == nil { view = probeCapture?.appeared(name: name) } }
+                .onDisappear { view?.disappeared(); view = nil }
+        } else { content.autographScreen(name) }
     }
 }
 
@@ -841,7 +859,7 @@ struct ProbeRaw: ViewModifier {
     func body(content: Content) -> some View {
         content.background(Signal(name: name).frame(width: 0, height: 0))
             .onAppear { probeLog("+\(name)") }.onDisappear { probeLog("-\(name)") }
-            .autographScreen(name)
+            .modifier(ProbeRule(name: name))
     }
     struct Signal: UIViewControllerRepresentable {
         let name: String
