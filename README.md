@@ -1250,6 +1250,11 @@ A screen under a sheet or a `fullScreenCover` still counts as on display. Closin
 view, and a new name for it is recorded at once. In a `UIHostingConfiguration` cell there is no UIKit report,
 so `onAppear` alone decides.
 
+Your own container view controller must pass UIKit's appearance calls on to its children, which it does by
+default. If it returns `false` from `shouldAutomaticallyForwardAppearanceMethods` and does not call
+`beginAppearanceTransition(_:animated:)` and `endAppearanceTransition()` itself, the SwiftUI screens in it are
+not recorded, and nothing is logged.
+
 **Other SDKs' automatic screen tracking.** `.autographScreen` puts an empty `UIViewController` behind the
 screen to learn when it is on display. Autograph's own native capture ignores it if the Kotlin side is newer
 than 0.14.0, so update the Swift package and the Kotlin dependencies together. Another SDK that tracks every

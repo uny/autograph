@@ -41,6 +41,8 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   `UIViewController` behind each screen gives the signal. Autograph's native screen capture ignores it, from
   this version on: update the Swift package and the Kotlin dependencies together. Another SDK that tracks
   every view controller may need to exclude `AutographScreenSignalController`.
+  A SwiftUI screen inside your own container view controller is recorded only if the container passes UIKit's
+  appearance calls on to its children, as containers do by default.
 - **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
   reports from `.autographScreen(_:)`:
   - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
