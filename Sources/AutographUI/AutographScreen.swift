@@ -122,27 +122,23 @@ final class ScreenReport {
     private var isOnDisplay: Bool { !hasHadSignal || !signalsOnDisplay.isEmpty }
 
     func appeared(_ binding: ScreenBinding) {
-        probeTrace("  onAppear \(binding.name)")
         isShown = true
         needsAppear = false
         enter(binding)
     }
 
     func disappeared() {
-        probeTrace("  onDisappear \(binding?.name ?? "-") onDisplay=\(isOnDisplay)")
         isShown = false
         needsAppear = isOnDisplay
         leave()
     }
 
     func signalMade(_ signal: AnyObject) {
-        probeTrace("  made")
         hasHadSignal = true
         signals.insert(ObjectIdentifier(signal))
     }
 
     func signalDismantled(_ signal: AnyObject) {
-        probeTrace("  dismantled \(binding?.name ?? "-")")
         signals.remove(ObjectIdentifier(signal))
         // `Group { if isLoaded { Recipe() } else { ProgressView() } }` swaps its child, and the controller
         // with it, on a screen that stays on display. The new one is made before the old one goes, but
@@ -152,7 +148,6 @@ final class ScreenReport {
     }
 
     func setOnDisplay(_ onDisplay: Bool, _ signal: AnyObject) {
-        probeTrace("  display=\(onDisplay) \(binding?.name ?? "-")")
         if onDisplay {
             signalsOnDisplay.insert(ObjectIdentifier(signal))
         } else {
@@ -276,11 +271,4 @@ private enum AutographScreenDiagnostics {
             "`.autographScreen(\"\(name, privacy: .public)\")` has no capture in its environment; screen view dropped."
         )
     }
-}
-
-func probeTrace(_ line: String) {
-    guard ProcessInfo.processInfo.arguments.contains("-probe-auto") else { return }
-    let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("probe.txt")
-    let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-    try? (old + line + "\n").write(to: url, atomically: true, encoding: .utf8)
 }
