@@ -5,6 +5,12 @@ xcrun swiftc $F -parse-as-library -emit-library -static -emit-module -module-nam
 xcrun swiftc $F -module-name P -I "$O" -L "$O" -lAutograph ../../Sources/AutographUI/AutographScreen.swift ../../Sources/AutographUI/AppFrameworkCaptures.swift main.swift -o "$O/P.app/P" 2>&1 | grep error: 
 codesign -s - --force "$O/P.app"
 one() { xcrun simctl bootstatus "$1" -b >/dev/null 2>&1; xcrun simctl install "$1" "$O/P.app"
-  for m in ${MODES:-push restored restoredPager pagedUnder lazyUnder tabUnder popRoot nonfwd}; do xcrun simctl launch --console-pty --terminate-running-process "$1" probe.za $m 2>&1 | grep -a "^ZA\|rror"; done; }
+  for m in ${MODES:-push restored restoredPager pagedUnder lazyUnder tabUnder popRoot nonfwd}; do
+    for try in 1 2 3 4; do
+      out=$(xcrun simctl launch --console-pty --terminate-running-process "$1" probe.za $m 2>&1)
+      if grep -aq "^ZA" <<< "$out"; then grep -a "^ZA" <<< "$out"; break; fi
+      echo "-- $m, try $try:"; echo "$out" | head -20; sleep 15
+    done
+  done; }
 for u in "$@"; do one "$u" > "$O/$u.log" & done; wait
 for u in "$@"; do echo "=== $(xcrun simctl list devices | grep "$u")"; cat "$O/$u.log"; done
