@@ -46,7 +46,7 @@ final class ScreenReportTests: XCTestCase {
 
     /// What iOS 17 does to the root of a `NavigationStack` that starts with a path: an onDisappear while it is
     /// covered, and no onAppear when it is uncovered.
-    func testAScreenThatDisappearedOffDisplayComesBackWithUIKitsSignalAlone() {
+    func testAScreenThatWasNeverOnDisplayComesBackWithUIKitsSignalAlone() {
         let capture = LoggedCapture()
         report.signalMade(signal)
         report.appeared(ScreenBinding(name: "Home", capture: LoggedCapture()))
@@ -71,6 +71,21 @@ final class ScreenReportTests: XCTestCase {
         let before = capture.log.entries
 
         report.setOnDisplay(false, signal)
+        report.setOnDisplay(true, signal)
+        XCTAssertEqual(capture.log.entries, before)
+    }
+
+    /// A page of a paged `TabView`, or a row of a lazy stack, that is left while a pushed screen covers it:
+    /// UIKit's signal comes for it when the user goes back, because it is still a child of its controller.
+    func testAScreenLeftWhileCoveredDoesNotComeBackWithUIKitsSignalAlone() {
+        let capture = LoggedCapture()
+        report.signalMade(signal)
+        report.appeared(ScreenBinding(name: "Page", capture: capture))
+        report.setOnDisplay(true, signal)
+        report.setOnDisplay(false, signal)
+        report.disappeared()
+        let before = capture.log.entries
+
         report.setOnDisplay(true, signal)
         XCTAssertEqual(capture.log.entries, before)
     }

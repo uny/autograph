@@ -917,6 +917,19 @@ final class SwiftUIScreensUITests: XCTestCase {
         waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_feed on Feed")
     }
 
+    /// The page that was left under a pushed screen is still a child of the pager, so UIKit tells of it when
+    /// the user goes back. Only the page that is shown is recorded, and it names the taps.
+    func testAPageTurnedUnderAPushedScreenIsTheOneReported() {
+        let app = launch("-autograph-swiftui-pages")
+        waitForScreenLog(app, "One:(none)")
+        app.buttons["Go to Detail"].tap()
+        waitForScreenLog(app, "One:(none)|Detail:One")
+        app.buttons["Back to Two"].tap()
+        app.buttons["Save two"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: save_two on Two")
+        waitForScreenLog(app, "One:(none)|Detail:One|Two:Detail")
+    }
+
     /// The screen under a sheet or a cover is still shown to SwiftUI and UIKit: a new name for it is one
     /// record, taps stay on what is over it, and closing that is no new view. Of the two nested screens in
     /// the modal, the outer one is recorded first.

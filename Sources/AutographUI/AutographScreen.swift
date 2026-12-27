@@ -96,8 +96,9 @@ struct AutographScreenModifier: ViewModifier {
 /// container or a paged `TabView` can take a view away and bring it back without UIKit noticing.
 ///
 /// On iOS 17, the root of a `NavigationStack` that starts with a path gets an onDisappear while it is
-/// covered and no onAppear when it is uncovered. So after an onDisappear that came while the screen was off
-/// display, UIKit's signal alone brings it back.
+/// covered and no onAppear when it is uncovered. So UIKit's signal alone brings back a screen that has never
+/// been on display. It must not do so for one that has: a page of a paged `TabView`, or a row of a lazy
+/// stack, that is left while a pushed screen covers it gets UIKit's signal too when the user goes back.
 ///
 /// A class, so that both signals reach the same state whichever body they were captured in. Internal
 /// rather than private so its rules can be tested without a SwiftUI lifecycle.
@@ -107,7 +108,7 @@ final class ScreenReport {
     // Between onAppear and onDisappear. Not the same as `view != nil`: a screen that appeared without a
     // capture has no `view`, and still has to be reported once it gets one.
     private var isShown = false
-    // SwiftUI took the screen away while UIKit still had it on display, so only SwiftUI can bring it back.
+    // Only SwiftUI can bring the screen on, not UIKit's signal alone.
     private var needsAppear = true
     // The ``ScreenSignal`` controllers there are, and those between UIKit's viewDidAppear and
     // viewDidDisappear. More than one when the content is a `Group`: SwiftUI gives each of its children a
@@ -115,6 +116,7 @@ final class ScreenReport {
     private var signals: Set<ObjectIdentifier> = []
     private var signalsOnDisplay: Set<ObjectIdentifier> = []
     private var hasHadSignal = false
+    private var hasBeenOnDisplay = false
 
     // SwiftUI makes the controller before onAppear (measured on iOS 16.4, 17.5, 18.6 and 26.4), and makes
     // none where it does not support view controllers (a `UIHostingConfiguration` cell). There, onAppear is
@@ -129,7 +131,7 @@ final class ScreenReport {
 
     func disappeared() {
         isShown = false
-        needsAppear = isOnDisplay
+        needsAppear = !hasHadSignal || hasBeenOnDisplay
         leave()
     }
 
@@ -150,6 +152,7 @@ final class ScreenReport {
     func setOnDisplay(_ onDisplay: Bool, _ signal: AnyObject) {
         if onDisplay {
             signalsOnDisplay.insert(ObjectIdentifier(signal))
+            hasBeenOnDisplay = true
         } else {
             signalsOnDisplay.remove(ObjectIdentifier(signal))
         }
