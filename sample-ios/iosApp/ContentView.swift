@@ -517,6 +517,10 @@ let swiftUITabsLaunchArgument = "-autograph-swiftui-tabs"
 /// before iOS 16.
 let swiftUINavigationViewLaunchArgument = "-autograph-swiftui-navigation-view"
 
+/// With `swiftUIScreensLaunchArgument`: two pages, the first of which pushes a screen over them that turns the
+/// page (#358).
+let swiftUIPagesLaunchArgument = "-autograph-swiftui-pages"
+
 // `sample_shared` is this app's own Kotlin framework, so its captures are different types from the ones
 // `AutographUI` is built against. These are the lines the README asks such an app to write once.
 extension sample_shared.AutographScreenView: AutographUI.AutographScreenViewing {}
@@ -568,6 +572,8 @@ struct SwiftUIScreensNavigation: View {
                 SwiftUIDeepLinkNavigation { nativeLog = $0 }
             } else if isTabs {
                 SwiftUITabs(captures: events.captures)
+            } else if ProcessInfo.processInfo.arguments.contains(swiftUIPagesLaunchArgument) {
+                SwiftUIPages()
             } else if ProcessInfo.processInfo.arguments.contains(swiftUINavigationViewLaunchArgument) {
                 NavigationView { SwiftUIFirstScreen() }.navigationViewStyle(.stack)
             } else {
@@ -594,8 +600,8 @@ struct SwiftUIScreensNavigation: View {
     }
 }
 
-/// First, List and Detail, opened on Detail by a path set as First appears or already there. Every level has a save button,
-/// whose click names the screen it was tapped on.
+/// First, List and Detail, opened on Detail by a path set as First appears or already there. Every level has
+/// a save button, whose click names the screen it was tapped on.
 @available(iOS 16.0, *)
 struct SwiftUIDeepLinkNavigation: View {
     let onNativeScreenLog: (String) -> Void
@@ -619,6 +625,32 @@ struct SwiftUIDeepLinkNavigation: View {
             .accessibilityIdentifier("save_\(name)")
             .navigationTitle(name)
             .autographScreen(name)
+    }
+}
+
+/// Pages One and Two, and Detail pushed over them, which goes back to Two.
+@available(iOS 16.0, *)
+struct SwiftUIPages: View {
+    @State private var path: [String] = []
+    @State private var page = "One"
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            TabView(selection: $page) {
+                Button("Go to Detail") { path = ["Detail"] }.autographScreen("One").tag("One")
+                AutographButton("Save two", event: "Recipe Saved", target: "save_two") {}
+                    .autographScreen("Two")
+                    .tag("Two")
+            }
+            .tabViewStyle(.page)
+            .navigationDestination(for: String.self) { name in
+                Button("Back to Two") {
+                    page = "Two"
+                    path = []
+                }
+                .autographScreen(name)
+            }
+        }
     }
 }
 

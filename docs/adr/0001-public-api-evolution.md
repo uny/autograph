@@ -653,7 +653,7 @@ for t in AutographUI AutographSegmentSwift; do
          sub(/[^A-Za-z0-9_].*/, "", n); print n }
        /^(public +)?extension / {
          ext = $0; sub(/^(public +)?extension +/, "", ext); sub(/[^A-Za-z0-9_.].*/, "", ext)
-         pub = ($0 ~ /^public/); inext = !(ext in own) && $0 !~ /\{ *\}$/; next }
+         pub = ($0 ~ /^public/); inext = !(ext in own) && $0 !~ /^[^{]*\{ *\}$/; next }
        /^}/ { inext = 0 }
        inext && /^    / && (pub || /^    (@[A-Za-z]+ +)*(public|open) /) &&
          /^    (@[A-Za-z]+ +)*((public|open|internal\(set\)|static|nonisolated) +)*(func +|var +|let +|subscript *[(<])/ {
