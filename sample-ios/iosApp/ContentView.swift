@@ -808,9 +808,14 @@ struct ProbeStack: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            if scenario == "pages" {
-                TabView(selection: $page) { Text("1").autographScreen("One").tag(1); Text("2").autographScreen("Two").tag(2) }
-                    .tabViewStyle(.page).navigationDestination(for: String.self) { Text($0).autographScreen($0) }
+            if scenario.hasPrefix("lazy") {
+                ScrollViewReader { r in
+                    ScrollView { LazyVStack { ForEach(0..<20, id: \.self) { i in Text("\(i)").frame(height: 600).modifier(ProbeRaw(name: "r\(i)")).id(i) } } }
+                        .onChange(of: page) { _ in r.scrollTo(12, anchor: .top) }
+                }.navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
+            } else if scenario.hasPrefix("pages") {
+                TabView(selection: $page) { Text("1").modifier(ProbeRaw(name: "One")).tag(1); Text("2").modifier(ProbeRaw(name: "Two")).tag(2) }
+                    .tabViewStyle(.page).navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
             } else if scenario == "deeplinkplain" {
                 Text("h").navigationDestination(for: String.self) { Text($0) } // control: no Autograph modifier
             } else {
@@ -824,9 +829,31 @@ struct ProbeStack: View {
                 probeLog("before back \(s): path=\(path) depth=\(nav?.viewControllers.count ?? -1)")
                 nav?.popViewController(animated: true)
             } else if scenario == "restoredagain" { path = s == 2 ? ["Detail"] : []
-            } else if scenario == "pages" { if s == 1 { path = ["Detail"] } else if s == 2 { page = 2 } else { path = [] }
+            } else if scenario.hasPrefix("pages") || scenario.hasPrefix("lazy") { if s == 1 { path = ["Detail"] } else if s == 2 { if !scenario.hasSuffix("plain") { page = 2 } } else { path = [] }
             } else if scenario == "push" { path = s % 2 == 1 ? ["Detail"] : [] } else if !path.isEmpty { path.removeLast() }
             probeLog("path after step \(s): \(path)")
+        }
+    }
+}
+
+struct ProbeRaw: ViewModifier {
+    let name: String
+    func body(content: Content) -> some View {
+        content.background(Signal(name: name).frame(width: 0, height: 0))
+            .onAppear { probeLog("+\(name)") }.onDisappear { probeLog("-\(name)") }
+            .autographScreen(name)
+    }
+    struct Signal: UIViewControllerRepresentable {
+        let name: String
+        func makeUIViewController(context: Context) -> VC { let c = VC(); c.name = name; return c }
+        func updateUIViewController(_ c: VC, context: Context) {}
+        final class VC: UIViewController {
+            var name = ""
+            func at() -> String { view.window == nil ? "no window" : "\(view.convert(CGPoint.zero, to: nil))" }
+            override func viewWillAppear(_ a: Bool) { super.viewWillAppear(a); probeLog("  will[\(name) \(at())") }
+            override func viewDidAppear(_ a: Bool) { super.viewDidAppear(a); probeLog("  [\(name) \(at())")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { probeLog("  later \(self.name) \(self.at())") } }
+            override func viewDidDisappear(_ a: Bool) { super.viewDidDisappear(a); probeLog("  \(name)]") }
         }
     }
 }

@@ -36,7 +36,7 @@ jobs:
         run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework --stacktrace
       - name: Build both test suites
         run: |
-          xcodebuild build-for-testing -quiet -scheme Autograph-Package -destination "generic/platform=iOS Simulator" -derivedDataPath dd-pkg ARCHS=arm64
+          mkdir -p dd-pkg/Build/Products
           xcodebuild build-for-testing -quiet -project sample-ios/iosApp.xcodeproj -scheme iosApp -destination "generic/platform=iOS Simulator" -derivedDataPath dd-app ARCHS=arm64
           tar -czf products.tgz dd-pkg/Build/Products dd-app/Build/Products .github/probe-auto.sh .github/zprobe Sources/AutographUI
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -71,12 +71,6 @@ jobs:
           udid=$(xcrun simctl create probe com.apple.CoreSimulator.SimDeviceType.iPhone-13 "$runtime")
           echo "UDID=$udid" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
-      - name: Swift package tests
-        if: ${{ !cancelled() && env.UDID != '' }}
-        run: xcodebuild test-without-building -collect-test-diagnostics never -xctestrun dd-pkg/Build/Products/*.xctestrun -destination "id=$UDID"
       - name: Self-driven screens
         if: ${{ !cancelled() && env.UDID != '' }}
         run: bash .github/probe-auto.sh "$UDID" dd-app/Build/Products/Debug-iphonesimulator/iosApp.app
-      - name: SwiftUI screen UI tests
-        if: ${{ !cancelled() && env.UDID != '' && !startsWith(matrix.ios, '15') && !startsWith(matrix.ios, '16') }}
-        run: xcodebuild test-without-building -collect-test-diagnostics never -xctestrun dd-app/Build/Products/*.xctestrun -destination "id=$UDID" -only-testing:iosAppUITests/SwiftUIScreensUITests
