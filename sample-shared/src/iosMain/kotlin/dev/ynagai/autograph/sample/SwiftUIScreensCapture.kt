@@ -30,5 +30,7 @@ public class SwiftUIScreensCaptures(
     )
 
     public val screenCapture: AutographScreenCapture = AutographScreenCapture(tracker, scopeStack)
+    /** Another capture on the same stack, for a swap. */
+    public val otherScreenCapture: AutographScreenCapture = AutographScreenCapture(tracker, scopeStack)
     public val elementCapture: AutographElementCapture = AutographElementCapture(tracker, scopeStack)
 }

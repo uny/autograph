@@ -756,7 +756,7 @@ struct ProbeAuto: View {
     var body: some View {
         let _ = (probeCapture = events.captures.screenCapture)
         content
-            .autographScreenCapture(events.captures.screenCapture)
+            .autographScreenCapture(scenario.hasPrefix("swapcap") && step >= 2 ? events.captures.otherScreenCapture : events.captures.screenCapture)
             .task {
                 for i in 1...3 {
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -793,6 +793,12 @@ struct ProbeAuto: View {
             Text("home").modifier(ProbeRaw(name: "Home"))
                 .sheet(isPresented: .constant(step == 1)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
                 .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").modifier(ProbeRaw(name: "Cover")).autographScreenCapture(events.captures.screenCapture) }
+        case "swapcapinherit":
+            Text("home").modifier(ProbeRaw(name: "Home"))
+                .sheet(isPresented: .constant(step == 1 || step == 2)) { Text("s").modifier(ProbeRaw(name: "Sheet")) }
+        case "swapcapown":
+            Text("home").modifier(ProbeRaw(name: "Home"))
+                .sheet(isPresented: .constant(step == 1 || step == 2)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
         case "renamesheet":
             Text("home").modifier(ProbeRaw(name: step >= 2 ? "Renamed" : "Home"))
                 .sheet(isPresented: .constant(step == 1 || step == 2)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
