@@ -793,6 +793,12 @@ struct ProbeAuto: View {
             Text("home").modifier(ProbeRaw(name: "Home"))
                 .sheet(isPresented: .constant(step == 1)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
                 .fullScreenCover(isPresented: .constant(step == 3)) { Text("c").modifier(ProbeRaw(name: "Cover")).autographScreenCapture(events.captures.screenCapture) }
+        case "renamesheet":
+            Text("home").modifier(ProbeRaw(name: step >= 2 ? "Renamed" : "Home"))
+                .sheet(isPresented: .constant(step == 1 || step == 2)) { Text("s").modifier(ProbeRaw(name: "Sheet")).autographScreenCapture(events.captures.screenCapture) }
+        case "renamecover":
+            Text("home").modifier(ProbeRaw(name: step >= 2 ? "Renamed" : "Home"))
+                .fullScreenCover(isPresented: .constant(step == 1 || step == 2)) { Text("c").modifier(ProbeRaw(name: "Cover")).autographScreenCapture(events.captures.screenCapture) }
         case "nonfwd": ProbeNonForwarding(capture: events.captures.screenCapture)
         case "swap":
             VStack { Group { if step == 0 { ProgressView() } else { Text("x") } }.modifier(ProbeRaw(name: "Home")) }
@@ -826,7 +832,7 @@ struct ProbeStack: View {
             } else if scenario.hasPrefix("pages") {
                 TabView(selection: $page) { Text("1").modifier(ProbeRaw(name: "One")).tag(1); Text("2").modifier(ProbeRaw(name: "Two")).tag(2) }
                     .tabViewStyle(.page).navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
-            } else if scenario == "one" { // #358: one level, from the root's own onAppear
+            } else if scenario.hasPrefix("one") { // #358: one level, from the root's own onAppear
                 Text("h").modifier(ProbeRaw(name: "Home")).onAppear { if !didOpen { didOpen = true; path = ["Detail"] } }
                     .navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
             } else if scenario == "deeplinkplain" {
