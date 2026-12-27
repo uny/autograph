@@ -177,67 +177,6 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         XCTAssertEqual(newStack.current().screen, "Home")
     }
 
-    private struct TwoPartScreen: View {
-        @ObservedObject var model: ScreenModel
-
-        var body: some View {
-            VStack {
-                Group {
-                    Text("A")
-                    if model.name == "both" { Text("B") }
-                }
-                .autographScreen("Home")
-            }
-            .autographScreenCapture(model.capture)
-        }
-    }
-
-    @MainActor
-    func testAScreenStaysWhenOneOfItsPartsLeaves() {
-        let tracker = RecordingTracker()
-        let stack = ScopeStack()
-        let model = ScreenModel(name: "both", capture: AutographScreenCapture(tracker: tracker, scopeStack: stack))
-        let window = host(TwoPartScreen(model: model))
-        defer { window.isHidden = true }
-        settle(tracker, count: 1)
-
-        model.name = "one"
-        settle(tracker, count: 1)
-
-        XCTAssertEqual(tracker.screens.map(\.name), ["Home"])
-        XCTAssertEqual(stack.current().screen, "Home")
-    }
-
-    private struct LoadingScreen: View {
-        @ObservedObject var model: ScreenModel
-
-        var body: some View {
-            VStack {
-                Group {
-                    if model.name == "loading" { ProgressView() } else { Text("Loaded") }
-                }
-                .autographScreen("Home")
-            }
-            .autographScreenCapture(model.capture)
-        }
-    }
-
-    @MainActor
-    func testAScreenStaysWhenItsContentIsReplaced() {
-        let tracker = RecordingTracker()
-        let stack = ScopeStack()
-        let model = ScreenModel(name: "loading", capture: AutographScreenCapture(tracker: tracker, scopeStack: stack))
-        let window = host(LoadingScreen(model: model))
-        defer { window.isHidden = true }
-        settle(tracker, count: 1)
-
-        model.name = "loaded"
-        settle(tracker, count: 1)
-
-        XCTAssertEqual(tracker.screens.map(\.name), ["Home"])
-        XCTAssertEqual(stack.current().screen, "Home")
-    }
-
     /// `model`'s screen with "Detail" pushed over it.
     @available(iOS 16.0, *)
     private struct CoveredScreen: View {
@@ -267,13 +206,12 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         model.path = ["Detail"]
         let window = host(CoveredScreen(model: model))
         defer { window.isHidden = true }
-        settle(old, count: 1)
-        // Home was covered before anyone saw it.
-        XCTAssertEqual(old.screens.map(\.name), ["Detail"])
+        settle(old, count: 2)
+        XCTAssertEqual(old.screens.map(\.name), ["Home", "Detail"])
 
         model.name = "Renamed"
-        settle(old, count: 1)
-        XCTAssertEqual(old.screens.map(\.name), ["Detail"])
+        settle(old, count: 2)
+        XCTAssertEqual(old.screens.map(\.name), ["Home", "Detail"])
         XCTAssertEqual(oldStack.current().screen, "Detail")
 
         model.capture = AutographScreenCapture(tracker: new, scopeStack: newStack)
@@ -284,47 +222,6 @@ final class ExplicitScreenCaptureTests: XCTestCase {
         settle(new, count: 2)
         XCTAssertEqual(new.screens.map(\.name), ["Detail", "Renamed"])
         XCTAssertEqual(newStack.current().screen, "Renamed")
-        XCTAssertEqual(old.screens.count, 1)
-    }
-
-    /// The screen on display is recorded wherever UIKit code puts SwiftUI content, not only under a
-    /// `UIHostingController` that is its window's root.
-    @MainActor
-    func testAHostingViewAddedWithoutItsControllerIsReported() {
-        let tracker = RecordingTracker()
-        let capture = AutographScreenCapture(tracker: tracker, scopeStack: ScopeStack())
-        let hosting = UIHostingController(rootView: Color.clear.autographScreen("Loose").autographScreenCapture(capture))
-        let root = UIViewController()
-        root.view.addSubview(hosting.view) // No addChild: a common omission.
-        hosting.view.frame = root.view.bounds
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = root
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        settle(tracker, count: 1)
-
-        XCTAssertEqual(tracker.screens.map(\.name), ["Loose"])
-    }
-
-    /// SwiftUI makes no view controllers in a cell's `UIHostingConfiguration`, so there is no UIKit signal to
-    /// wait for.
-    @available(iOS 16.0, *)
-    @MainActor
-    func testAHostingConfigurationIsReported() {
-        let tracker = RecordingTracker()
-        let capture = AutographScreenCapture(tracker: tracker, scopeStack: ScopeStack())
-        let content = UIHostingConfiguration {
-            Color.clear.frame(width: 100, height: 100).autographScreen("Cell").autographScreenCapture(capture)
-        }.makeContentView()
-        let root = UIViewController()
-        root.view.addSubview(content)
-        content.frame = root.view.bounds
-        let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = root
-        window.makeKeyAndVisible()
-        defer { window.isHidden = true }
-        settle(tracker, count: 1)
-
-        XCTAssertEqual(tracker.screens.map(\.name), ["Cell"])
+        XCTAssertEqual(old.screens.count, 2)
     }
 }

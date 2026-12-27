@@ -15,18 +15,8 @@ import Autograph
 
 /// A screen reported by an ``AutographScreenCapturing``, until ``disappeared()``.
 ///
-/// The members of the Kotlin class `AutographScreenView`. Call them on the main thread. After
-/// ``disappeared()`` each of them does nothing.
+/// The members of the Kotlin class `AutographScreenView`.
 public protocol AutographScreenViewing: AnyObject {
-    /// Reports whether the screen is on display. Each change to `true` records one `Screen Viewed`. From a
-    /// change to `false` until the next `true`, the screen names no events. A value it already has does
-    /// nothing.
-    func setViewed(viewed: Bool)
-
-    /// Gives the screen a new name without it leaving. Recorded at once if the screen is on display, and by
-    /// the next `true` otherwise.
-    func renamed(name: String)
-
     /// Ends the screen. Safe to call more than once.
     func disappeared()
 }
@@ -36,9 +26,8 @@ public protocol AutographScreenViewing: AnyObject {
 public protocol AutographScreenCapturing: AnyObject {
     associatedtype ScreenView: AutographScreenViewing
 
-    /// Makes the screen named `name` the current one. It is recorded by its first
-    /// ``AutographScreenViewing/setViewed(viewed:)``, not by this call.
-    func entering(name: String) -> ScreenView
+    /// Reports the screen named `name` and makes it the current one.
+    func appeared(name: String) -> ScreenView
 }
 
 /// What `.autographElementCapture(_:)` needs from an element capture: the members of the Kotlin class

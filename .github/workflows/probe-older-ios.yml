@@ -74,3 +74,8 @@ jobs:
       - name: Self-driven screens
         if: ${{ !cancelled() && env.UDID != '' }}
         run: bash .github/probe-auto.sh "$UDID" dd-app/Build/Products/Debug-iphonesimulator/iosApp.app
+      - name: Cancelled back swipe
+        if: ${{ !cancelled() && env.UDID != '' && matrix.ios != '16.4' }}
+        run: |
+          xctestrun=$(ls dd-app/Build/Products/*.xctestrun | head -1)
+          xcodebuild test-without-building -xctestrun "$xctestrun" -destination "id=$UDID" -only-testing:iosAppUITests/SwiftUIScreensUITests/testZProbeCancelledSwipe

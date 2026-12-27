@@ -834,6 +834,19 @@ final class SwiftUIScreensUITests: XCTestCase {
     /// A deep link covers First and List before anyone sees them (#358): only Detail is recorded, and
     /// taps are on Detail. Each of the others is recorded when the user goes back to it. The UIKit capture
     /// beside it does not take the controller `.autographScreen` adds for a screen.
+    func testZProbeCancelledSwipe() {
+        for (args, button) in [(["-autograph-swiftui-deep-link"], "save_Detail"), ([String](), "save_second")] {
+            let app = args.isEmpty ? launch() : launch(args[0])
+            if args.isEmpty { app.buttons["swiftui_go_second"].tap() }
+            sleep(2)
+            func note(_ s: String) { print("ZCANCEL \(button) \(s): \(app.staticTexts["swiftui_screen_view_log_label"].label) / \(app.staticTexts["swiftui_last_click_label"].label)") }
+            app.buttons[button].tap(); sleep(1); note("before")
+            for i in 1...2 { swipeBack(app, to: 0.2); sleep(1); app.buttons[button].tap(); sleep(1); note("cancelled \(i)") }
+            swipeBack(app, to: 0.9); sleep(2); note("completed")
+            app.terminate()
+        }
+    }
+
     func testGoingBackFromADeepLinkReportsTheScreensItCovered() {
         checkGoingBackFromDetail(launch("-autograph-swiftui-deep-link"))
     }

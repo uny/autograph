@@ -760,11 +760,13 @@ struct ProbeAuto: View {
             .task {
                 for i in 1...3 {
                     try? await Task.sleep(nanoseconds: 2_500_000_000)
-                    probeLog("before step \(i): \(events.screenLog)")
+                    events.captures.elementCapture.clicked(name: "T", properties: [:], scope: [:], target: "tap")
+                    probeLog("before step \(i): \(events.screenLog) TAP \(events.lastClick)")
                     step = i
                 }
                 try? await Task.sleep(nanoseconds: 2_500_000_000)
-                probeLog("AUTO \(scenario) \(events.screenLog)")
+                events.captures.elementCapture.clicked(name: "T", properties: [:], scope: [:], target: "tap")
+                probeLog("AUTO \(scenario) \(events.screenLog) TAP \(events.lastClick)")
                 exit(0)
             }
     }
@@ -779,6 +781,12 @@ struct ProbeAuto: View {
         case "tabs":
             TabView(selection: .constant(step % 2)) {
                 Text("a").modifier(ProbeRaw(name: "A")).tag(0).tabItem { Text("A") }
+                Text("b").modifier(ProbeRaw(name: "B")).tag(1).tabItem { Text("B") }
+            }
+        case "tabstack":
+            TabView(selection: .constant(step == 2 ? 1 : 0)) {
+                NavigationView { VStack { NavigationLink("go", isActive: .constant(step == 1 || step == 2)) { Text("d").modifier(ProbeRaw(name: "Detail")) } }.modifier(ProbeRaw(name: "A")) }
+                    .navigationViewStyle(.stack).tag(0).tabItem { Text("A") }
                 Text("b").modifier(ProbeRaw(name: "B")).tag(1).tabItem { Text("B") }
             }
         case "sheet":
@@ -800,6 +808,7 @@ struct ProbeStack: View {
     let step: Int
     @State private var path: [String]
     @State private var page = 1
+    @State private var didOpen = false
 
     init(scenario: String, step: Int) {
         self.scenario = scenario
@@ -817,6 +826,9 @@ struct ProbeStack: View {
             } else if scenario.hasPrefix("pages") {
                 TabView(selection: $page) { Text("1").modifier(ProbeRaw(name: "One")).tag(1); Text("2").modifier(ProbeRaw(name: "Two")).tag(2) }
                     .tabViewStyle(.page).navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
+            } else if scenario == "one" { // #358: one level, from the root's own onAppear
+                Text("h").modifier(ProbeRaw(name: "Home")).onAppear { if !didOpen { didOpen = true; path = ["Detail"] } }
+                    .navigationDestination(for: String.self) { Text($0).modifier(ProbeRaw(name: $0)) }
             } else if scenario == "deeplinkplain" {
                 Text("h").navigationDestination(for: String.self) { Text($0) } // control: no Autograph modifier
             } else {
@@ -845,19 +857,13 @@ var probeCapture: sample_shared.AutographScreenCapture?
 /// `.autographScreen`, or with "@main" the rule on main: onAppear and onDisappear alone.
 struct ProbeRule: ViewModifier {
     let name: String
-    @State private var view: sample_shared.AutographScreenView?
-    func body(content: Content) -> some View {
-        if probeUsesMain {
-            content.onAppear { if view == nil { view = probeCapture?.appeared(name: name) } }
-                .onDisappear { view?.disappeared(); view = nil }
-        } else { content.autographScreen(name) }
-    }
+    func body(content: Content) -> some View { content.autographScreen(name) }
 }
 
 struct ProbeRaw: ViewModifier {
     let name: String
     func body(content: Content) -> some View {
-        content.background(Signal(name: name).frame(width: 0, height: 0))
+        content
             .onAppear { probeLog("+\(name)") }.onDisappear { probeLog("-\(name)") }
             .modifier(ProbeRule(name: name))
     }
