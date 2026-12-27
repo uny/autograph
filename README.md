@@ -1265,8 +1265,8 @@ scope. So do not read a `Screen Viewed` from SwiftUI as proof that the user saw 
 Pushing, going back, switching tabs, and opening a sheet or a cover are recorded as you would expect. Closing a
 sheet does not record the screen under it again, so the next screen view has the sheet as its
 `previous_screen`. This was measured on iOS 16.4, 17.5, 18.6 and 26.4 simulators, except the cancelled swipe,
-which was not measured on 16.4, and the new name under a sheet, which was measured on 26.4 only. iOS 15 is
-supported but was not measured.
+which was not measured on 16.4, and the new name under a sheet or cover, which was measured on 17.5 and 26.4
+only. iOS 15 is supported but was not measured.
 
 A later 1.x release may correct these cases, which changes how many screen views are recorded, when, and in what
 order. Do not rely on a screen view being recorded at `onAppear`.
