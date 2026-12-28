@@ -8,12 +8,43 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ## [Unreleased]
 
-### Changed
+### Added
 
+- **The Swift products accept captures from an app's own Kotlin framework** ([#345]). The README told a
+  Kotlin Multiplatform app to pass its own `AutographScreenCapture`, `AutographElementCapture` and
+  `SegmentStamper` to `AutographUI` and `AutographSegmentSwift`, but those are different types from
+  `Autograph.xcframework`'s, so it did not compile. The app now declares that its types conform to
+  `AutographScreenCapturing`, `AutographScreenViewing`, `AutographElementCapturing`,
+  `AutographSegmentStamping` and `AutographSegmentStamped`, with empty extensions, and forwards its
+  `SegmentBridge` to `AutographSegmentBridge.connect(stamping:)`. The README's "iOS: with your own Kotlin
+  framework" has the code. Apps that use `Autograph.xcframework`'s types directly change nothing.
+
+### Documentation
+
+- **The known limits of `.autographScreen(_:)` are written down** ([#358]). The README lists where a SwiftUI
+  screen is recorded without being seen, or missed. ADR 0001 §6 says that a minor release may correct such
+  recordings.
 - **A deprecated API keeps compiling until the major release that removes it** ([#345]). ADR 0001 §5
   used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which would have
   broken builds inside a major version. A deprecation now stays at `WARNING` for at least two minor
   releases. Nothing is deprecated today.
+
+### Fixed
+
+- **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
+  capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
+  for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
+  now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
+  dependencies together: an older version on either side does not share them.
+- **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
+  reports from `.autographScreen(_:)`:
+  - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
+    carried the same late name.
+  - After a new capture was passed to `.autographScreenCapture(_:)`, for example on logout, the screen
+    view went to the old tracker and the new one got nothing.
+  - Either change on a screen covered by a `NavigationStack` push reported that screen as viewed, and a
+    new name also took over the taps of the screen on top. A covered screen is now reported when it is
+    shown again.
 
 ## [0.14.0] - 2026-12-18
 
@@ -2052,3 +2083,5 @@ Initial release.
 [#305]: https://github.com/uny/autograph/issues/305
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
+[#355]: https://github.com/uny/autograph/pull/355
+[#358]: https://github.com/uny/autograph/issues/358
