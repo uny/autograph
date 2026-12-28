@@ -24,10 +24,10 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 - **The known limits of `.autographScreen(_:)` are written down** ([#358]). The README lists where a SwiftUI
   screen is recorded without being seen, or missed. ADR 0001 §6 says that a minor release may correct such
   recordings.
-- **A deprecated API keeps compiling until the major release that removes it** ([#345]). ADR 0001 §5
-  used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which would have
-  broken builds inside a major version. A deprecation now stays at `WARNING` for at least two minor
-  releases. Nothing is deprecated today.
+- **From 1.0 on, a deprecated API keeps compiling until the major release that removes it** ([#345]).
+  ADR 0001 §5 used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which
+  would have broken builds inside a major version. A deprecation will instead stay at `WARNING` for at
+  least two minor releases. Releases before 1.0 are not covered. Nothing is deprecated today.
 
 ### Fixed
 
