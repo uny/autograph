@@ -101,7 +101,7 @@ struct AutographScreenModifier: ViewModifier {
             AutographScreenDiagnostics.missingCapture(binding.name)
             return
         }
-        view = capture.appeared(name: binding.name)
+        view = AutographTrial.enter(capture, binding.name)
     }
 
     private func deactivate() {

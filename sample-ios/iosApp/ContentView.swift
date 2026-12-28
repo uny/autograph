@@ -525,6 +525,10 @@ let swiftUIPagesLaunchArgument = "-autograph-swiftui-pages"
 // `AutographUI` is built against. These are the lines the README asks such an app to write once.
 extension sample_shared.AutographScreenView: AutographUI.AutographScreenViewing {}
 extension sample_shared.AutographScreenCapture: AutographUI.AutographScreenCapturing {}
+#if !TRIAL_OLD
+extension sample_shared.AutographScreenView: AutographUI.AutographScreenDisplayViewing {}
+extension sample_shared.AutographScreenCapture: AutographUI.AutographScreenDisplayCapturing {}
+#endif
 extension sample_shared.AutographElementCapture: AutographUI.AutographElementCapturing {}
 
 /// Holds the captures and what they reported, for the always-visible labels the XCUITest reads.
@@ -755,6 +759,7 @@ struct ProbeAuto: View {
 
     var body: some View {
         let _ = (probeCapture = events.captures.screenCapture)
+        let _ = (AutographTrial.log = probeLog)
         content
             .autographScreenCapture(scenario.hasPrefix("swapcap") && step >= 2 ? events.captures.otherScreenCapture : events.captures.screenCapture)
             .task {

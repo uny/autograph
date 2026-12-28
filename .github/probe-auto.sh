@@ -16,7 +16,7 @@ want() { case $1 in
   swap) echo 'Home:(none)';; esac; }
 bad=0
 data=$(xcrun simctl get_app_container "$1" "$id" data)
-for s in ${SCENARIOS:-swapcapinherit swapcapinherit swapcapown swapcapown}; do
+for s in ${SCENARIOS:-push sheet}; do
   rm -f "$data/Documents/probe.txt"
   xcrun simctl launch --console --terminate-running-process "$1" "$id" -autograph-swiftui-screens -probe-auto $s > out.txt 2>&1 &
   p=$!; for _ in $(seq 60); do kill -0 $p 2>/dev/null || break; sleep 1; done; kill $p 2>/dev/null

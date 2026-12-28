@@ -59,6 +59,9 @@ public class AutographScreenCapture(
         }
         return AutographScreenView(scopeStack, handle)
     }
+
+    /** Trial: a member that 1.0 does not have. */
+    public fun entering(name: String): AutographScreenView = appeared(name)
 }
 
 /**
@@ -74,6 +77,12 @@ public class AutographScreenView internal constructor(
     // call — or one after a reconcile already retired this view — is a no-op rather than a
     // remove-of-an-already-removed handle.
     private var scopeStack: ScopeStack? = scopeStack
+
+    /** Trial: a member that 1.0 does not have. */
+    public var viewed: Boolean = false
+        private set
+
+    public fun setViewed(viewed: Boolean) { this.viewed = viewed }
     private var handle: ScopeHandle? = handle
 
     /**
