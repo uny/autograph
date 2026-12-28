@@ -318,7 +318,8 @@ implementor never heard of goes unused, so the core's behavior when the probe fa
 **correct, not merely compiling**. Behavior that silently does the wrong thing is worse than a
 compile error, because it turns a break we would have caught into data loss we would not.
 If no fallback is correct, the capability is not optional, and it waits for the next major
-version.
+version. The one exception is a correction to what `.autographScreen` records, under the conditions in
+§6.
 
 The members that already have default bodies, such as `Transport.connect`/`flush`/`reset`
 and `SeqStore.flush()`, keep them. The defaults still save Kotlin implementors the work, and
@@ -761,6 +762,35 @@ once 1.0 ships:
   `@available(*, unavailable)` makes existing code stop compiling, which their source-only tier
   (§1) forbids within a major version.
 - `@AutographInternalApi` declarations are exempt, as they are from every other rule here.
+
+### 6. A wrong recording may be corrected in a minor release
+
+The tiers in §1 cover declarations. They do not promise that an event recorded by mistake stays.
+
+- What an event means is what its documentation says, not the callback that triggers it today. `Screen Viewed`
+  from `.autographScreen` stands for a screen the user is looking at. That it is recorded from SwiftUI's
+  `onAppear` is the current implementation.
+- A minor release may correct events that do not match their documented meaning, even though this changes how
+  many are recorded, when, in what order, and their `previous_screen`. The CHANGELOG entry says what changes in
+  the data, so that a step in a dashboard can be explained.
+- Changing the documented meaning itself is a breaking change, and waits for a major release.
+- A correction that needs more from one of `AutographUI`'s own protocols takes a second protocol (§2c). For an app
+  that has not declared the new conformance, the fallback may be the behavior it already has, known errors
+  included. This is an exception to §2c, which asks for a correct fallback: that rule keeps a new capability from
+  doing harm where it is missing, and here nothing gets worse for such an app.
+
+The exception is narrow. All of these hold:
+
+- It covers which screen views `.autographScreen` records, and the screen a tap carries. It does not cover what is
+  left out or masked, or which tracker receives an event. An error there needs a correct fallback.
+- The README of an earlier release already listed the error.
+- For an app without the conformance, everything recorded stays as it was in the release before the correction, and
+  a test holds it there.
+- That app is told: a diagnostic is logged once, and the CHANGELOG entry and the README name the conformance that
+  corrects the error. The README keeps the error listed until the next major.
+
+[#358](https://github.com/uny/autograph/issues/358) is the first case: 1.0 ships with it, and the README lists
+what is recorded wrongly.
 
 ## Consequences
 
