@@ -615,8 +615,9 @@ final class NativeSampleUITests: XCTestCase {
 /// `AutographUITests` proves the shipped marker registers the right window rectangle and follows it
 /// (in-process, fault-injected). This suite adds what only a real touch pipeline shows: an excluded
 /// button's tap is dropped *and its own action still fires*, and the exclusion is real rather than a
-/// never-capturable button (the baseline the first PR-B attempt lacked). Capture and registration both
-/// route through `sample_shared`, so one `AutographIgnoredBounds` registry backs both.
+/// never-capturable button (the baseline the first PR-B attempt lacked). The capture is `sample_shared`'s
+/// and the modifier is the shipped `AutographUI` one, so this is also the check that an exclusion crosses
+/// from one Kotlin framework to another (#345).
 final class IgnoreSampleUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -749,8 +750,8 @@ final class HybridBoundaryUITests: XCTestCase {
 
 /// Coverage for #65's **explicit** SwiftUI screen API (`.autographScreen`) on a real `NavigationStack`
 /// (`SwiftUIScreensView` in `ContentView.swift`). The UIKit swizzle can't see SwiftUI screens, so they
-/// name themselves; this drives the same Kotlin facade the shipped `AutographUI` modifier drives (via a
-/// shape-identical sample modifier — see `AutographSampleScreen`) through real synthetic navigation.
+/// name themselves; this drives the shipped `AutographUI` modifiers, given captures from the app's own
+/// Kotlin framework (#345), through real synthetic navigation.
 ///
 /// SwiftUI delivers `onAppear`/`onDisappear` in an order unit tests can't see (measured: on push the
 /// destination appears *before* the source disappears; on pop the parent re-appears), so this reads the
@@ -817,6 +818,15 @@ final class SwiftUIScreensUITests: XCTestCase {
         // The untracked screen reports nothing; returning brings First back with previous = none.
         app.buttons["swiftui_back_untracked"].tap()
         waitForScreenLog(app, "SwiftUIFirst:(none)|SwiftUIFirst:(none)")
+    }
+
+    /// An `AutographButton` records through the app's own framework, and carries the screen that
+    /// `.autographScreen` reported through it: both captures share that framework's `ScopeStack`.
+    func testAutographButtonRecordsThroughTheAppsOwnFramework() {
+        let app = launch()
+        waitForScreenLog(app, "SwiftUIFirst:(none)")
+        app.buttons["swiftui_save_button"].tap()
+        waitForLabel(app.staticTexts["swiftui_last_click_label"], "Last click: swiftui_save_button on SwiftUIFirst")
     }
 }
 

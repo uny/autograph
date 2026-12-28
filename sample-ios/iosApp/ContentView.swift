@@ -1,3 +1,4 @@
+import AutographUI
 import SwiftUI
 import UIKit
 import sample_shared
@@ -502,39 +503,24 @@ private func makeTabsController() -> UITabBarController {
 /// Launch argument for the SwiftUI `NavigationStack` sample that exercises #65's explicit screen API.
 let swiftUIScreensLaunchArgument = "-autograph-swiftui-screens"
 
-/// Installs the sample's `AutographScreenCapture` once (in `init`, before any screen appears) and holds
-/// the cumulative `name:previous_screen` log for the always-visible label the XCUITest reads.
+// `sample_shared` is this app's own Kotlin framework, so its captures are different types from the ones
+// `AutographUI` is built against. These are the lines the README asks such an app to write once.
+extension sample_shared.AutographScreenView: AutographUI.AutographScreenViewing {}
+extension sample_shared.AutographScreenCapture: AutographUI.AutographScreenCapturing {}
+extension sample_shared.AutographElementCapture: AutographUI.AutographElementCapturing {}
+
+/// Holds the captures and what they reported, for the always-visible labels the XCUITest reads.
 final class SwiftUIScreensEvents: ObservableObject {
     @Published var screenLog = "(none yet)"
+    @Published var lastClick = "(none yet)"
+
+    private(set) var captures: SwiftUIScreensCaptures!
 
     init() {
-        SwiftUIScreensCaptureKt.installSwiftUIScreensCapture { [weak self] log in
-            self?.screenLog = log
-        }
-    }
-}
-
-/// The sample's stand-in for the `AutographUI` product's `.autographScreen("Name")` modifier.
-///
-/// It is **intentionally identical in shape** to the shipped modifier — `onAppear` reports the screen,
-/// `onDisappear` retires it. The only difference is bookkeeping: the shipped modifier holds the
-/// `AutographScreenView` token in SwiftUI `@State`, whereas this drives `sample-shared`'s facade by
-/// name (so no `autograph-uikit`/umbrella type has to cross into the sample, which already links
-/// `sample_shared`). What it verifies — the Kotlin facade's emit + `previous_screen` + self-previous
-/// guard, driven through a real `NavigationStack` — is the same.
-struct AutographSampleScreen: ViewModifier {
-    let name: String
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { SwiftUIScreensCaptureKt.swiftUIScreenAppeared(name: name) }
-            .onDisappear { SwiftUIScreensCaptureKt.swiftUIScreenDisappeared(name: name) }
-    }
-}
-
-extension View {
-    func autographSampleScreen(_ name: String) -> some View {
-        modifier(AutographSampleScreen(name: name))
+        captures = SwiftUIScreensCaptures(
+            onScreenLog: { [weak self] log in self?.screenLog = log },
+            onClick: { [weak self] target, screen in self?.lastClick = "\(target) on \(screen)" }
+        )
     }
 }
 
@@ -559,12 +545,18 @@ struct SwiftUIScreensNavigation: View {
         NavigationStack {
             SwiftUIFirstScreen()
         }
+        .autographScreenCapture(events.captures.screenCapture)
+        .autographElementCapture(events.captures.elementCapture)
         // Outside the navigation content, so the log stays visible and queryable no matter which screen
         // is pushed on top.
         .safeAreaInset(edge: .bottom) {
-            Text("Screen views: \(events.screenLog)")
-                .accessibilityIdentifier("swiftui_screen_view_log_label")
-                .padding(8)
+            VStack {
+                Text("Screen views: \(events.screenLog)")
+                    .accessibilityIdentifier("swiftui_screen_view_log_label")
+                Text("Last click: \(events.lastClick)")
+                    .accessibilityIdentifier("swiftui_last_click_label")
+            }
+            .padding(8)
         }
     }
 }
@@ -578,8 +570,10 @@ struct SwiftUIFirstScreen: View {
                 .accessibilityIdentifier("swiftui_go_second")
             NavigationLink("Go to Untracked") { SwiftUIUntrackedScreen() }
                 .accessibilityIdentifier("swiftui_go_untracked")
+            AutographButton("Save", event: "Recipe Saved", target: "swiftui_save_button") {}
+                .accessibilityIdentifier("swiftui_save_button")
         }
-        .autographSampleScreen("SwiftUIFirst")
+        .autographScreen("SwiftUIFirst")
     }
 }
 
@@ -592,11 +586,11 @@ struct SwiftUISecondScreen: View {
             Text("Second").accessibilityIdentifier("swiftui_second_marker")
             Button("Back") { dismiss() }.accessibilityIdentifier("swiftui_back_second")
         }
-        .autographSampleScreen("SwiftUISecond")
+        .autographScreen("SwiftUISecond")
     }
 }
 
-/// Deliberately carries **no** `.autographSampleScreen` — an untracked intermediate screen, so that
+/// Deliberately carries **no** `.autographScreen` — an untracked intermediate screen, so that
 /// returning to First from it records nothing in between and First must not become its own
 /// `previous_screen`.
 @available(iOS 16.0, *)

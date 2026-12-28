@@ -8,11 +8,17 @@ import platform.UIKit.UIView
  * [WeakViewRegistry] instance from [AutographComposeHosts] on purpose — "the developer opted this out"
  * and "this is Compose-owned" are different facts, and one must never disarm the other.
  *
+ * Process-wide, so an exclusion registered through one Kotlin framework holds for a tap capture installed
+ * through another (see [processWideTable]).
+ *
  * **Main thread only**, like the tap pipeline it feeds.
  */
 internal object AutographIgnoredViews {
 
-    private val views = WeakViewRegistry()
+    // The table maps a `UIView` (weak, by pointer) to an `NSNumber` claim count.
+    private val views = WeakViewRegistry(
+        processWideTable("dev.ynagai.autograph.ignoredViews", WeakViewRegistry::newTable),
+    )
 
     fun register(view: UIView): Unit = views.register(view)
 
