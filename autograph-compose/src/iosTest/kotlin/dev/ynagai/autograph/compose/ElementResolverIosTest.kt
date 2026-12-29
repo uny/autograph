@@ -592,6 +592,26 @@ class ElementResolverIosTest {
         assertReported(Rect(100f, 80f, 300f, 140f), x = 200f, y = 130f, "a taller card around it")
     }
 
+    /**
+     * The price of leaving a doubtful tap out, which the README lists: each of these frames is also what an
+     * ignored clickable would publish. Not a goal, so a rule that can tell them apart may change this.
+     */
+    @Test
+    fun resolveIosElementLeavesOutASmallClickableCentredOnIgnoredContent() {
+        assertNull(
+            targetWithIgnored(Rect(100f, 100f, 148f, 148f), Rect(114f, 114f, 134f, 134f), x = 104f, y = 124f),
+            "an icon button around an ignored icon",
+        )
+        assertNull(
+            targetWithIgnored(Rect(50f, 100f, 350f, 148f), Rect(50f, 114f, 350f, 134f), x = 200f, y = 104f),
+            "a wide row around ignored content that fills its width",
+        )
+        assertNull(
+            targetWithIgnored(Rect(100f, 40f, 148f, 88f), Rect(0f, 60f, 400f, 80f), x = 120f, y = 45f),
+            "a button floating over an ignored row",
+        )
+    }
+
     /** An ignored row that has scrolled under a toolbar must not silence the toolbar's buttons. */
     @Test
     fun resolveIosElementReportsAnElementOverTheHiddenPartOfAnIgnoredOne() {

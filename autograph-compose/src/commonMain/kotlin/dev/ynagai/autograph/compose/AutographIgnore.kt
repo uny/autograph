@@ -17,7 +17,8 @@ internal val AutographIgnoredKey: SemanticsPropertyKey<Boolean> = SemanticsPrope
  *
  * On iOS the exclusion goes by position, and covers the bounds at this modifier's place in the chain:
  * put it before `clickable` and `padding`. A tap on the grown touch target of a small clickable inside
- * them is left out as well. See the README's "Autocapture" section for what follows from that.
+ * them is left out as well, with exceptions, and so are some taps on small clickables around or over
+ * them. See the README's "Autocapture" section for both.
  */
 public fun Modifier.autographIgnore(): Modifier = composed {
     semantics { this[AutographIgnoredKey] = true }.registerIgnoredBounds()

@@ -193,7 +193,8 @@ internal data class IgnoredRegion(
      * Compose grows a small clickable evenly around its centre. Compose Multiplatform then trims the
      * published frame wherever the grown frame of a clickable drawn later covers it, and that can cut
      * into the element's own bounds: 20dp rows without spacing publish 20dp frames that sit 14dp too
-     * high. So the centre is worked out from the edge that was not trimmed. Later siblings are usually
+     * high (measured on Compose Multiplatform 1.12.1; no test covers it, so measure again when that changes).
+     * So the centre is worked out from the edge that was not trimmed. Later siblings are usually
      * laid out below and after, which leaves the top and the start edge; the opposite edge is believed
      * only when the frame still covers all of [bounds].
      *

@@ -369,18 +369,32 @@ there, so it needs no accessibility client (see *What is and isn't captured* bel
 never a click, so a tap on the element it marks is one autocapture owns. Use `autographIgnore()` for
 an element that should report neither.
 
-On iOS `Modifier.autographIgnore()` works by position, because the accessibility bridge does not say which
-subtree an element belongs to. A tap is left out when it lands in the ignored bounds, or beside them on an
-element whose frame may be a small ignored clickable's touch target, which Compose grows to 48dp. So:
+`Modifier.autographIgnore()` means the same on both platforms: a tap on an element inside the subtree is not
+captured. On iOS it is worked out from positions, because the accessibility bridge does not say which subtree an
+element belongs to. A tap is left out when it lands in the ignored bounds, or when the frame of the element it
+reached may be the touch target of a small ignored clickable, which Compose grows to 48dp by default. When the
+frame cannot tell, the tap is left out rather than recorded. That is sometimes wrong, and a later 1.x release may
+correct the cases below, so do not rely on them.
 
-- A clickable around an ignored child is not reported when the tap lands on that child. If the clickable is
-  itself no larger than 48dp and its centre is in the child, a tap beside the child is not reported either.
-- The bounds are those at the modifier's place in the chain. Put `autographIgnore()` before `clickable` and
-  `padding`: after a `padding`, a tap on the padding is recorded. A child drawn outside them is recorded too.
-- In rows or icons smaller than 48dp and packed closely, some taps on the one before an ignored one are
-  not reported: the bridge gives that place to the ignored one.
-- If something drawn later covers the top or the start of an ignored clickable smaller than 48dp, a tap in
-  the rest of its grown touch target can still be recorded. Give such an element 48dp.
+Left out, although the element is not ignored:
+
+- A clickable around or over ignored content, when the tap lands on that content.
+- The same clickable when tapped beside that content, if it reaches past the content only on a side where it is
+  no larger than about 48dp, and its centre on that side is in the content. A 48dp icon button around an ignored
+  icon is one. So are a 48dp high row whose ignored text fills its width, and a 48dp button floating over an
+  ignored row.
+- In rows or icons smaller than 48dp and packed closely, part of the one before an ignored one. For 20dp rows
+  without spacing it is the last 14dp.
+
+If you need those events, put `autographIgnore()` on a clickable of its own and not on content inside a small one,
+or instrument the element with `trackClick`, which `autographIgnore()` does not affect.
+
+Recorded, although the element is ignored:
+
+- A child drawn outside the ignored bounds. They are those at the modifier's place in the chain, so put
+  `autographIgnore()` before `clickable` and `padding`: after a `padding`, a tap on the padding is recorded.
+- A tap in the grown touch target of an ignored clickable smaller than 48dp, outside its bounds, if something drawn
+  later covers its top or start. A list with `reverseLayout` may do this. Give such an element 48dp.
 
 Android reads the marker from the tapped element's ancestry and has none of these limits.
 
