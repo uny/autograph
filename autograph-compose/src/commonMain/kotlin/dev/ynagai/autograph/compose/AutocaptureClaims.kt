@@ -207,7 +207,7 @@ internal data class IgnoredRegion(
     fun mayHaveGrown(frame: Rect): Boolean {
         if (bounds.isEmpty) return false
         // What is scrolled out of sight sits under other content, and says nothing about it.
-        if (bounds != fullBounds && !frame.overlaps(bounds)) return false
+        if (isClipped && !frame.overlaps(bounds)) return false
         val horizontal = if (isRtl) {
             axisMayHaveGrown(
                 -frame.right, -frame.left, -fullBounds.right, -fullBounds.left, -bounds.right, -bounds.left,
@@ -224,6 +224,9 @@ internal data class IgnoredRegion(
             minimumTouchTarget.height,
         )
     }
+
+    private val isClipped: Boolean
+        get() = fullBounds.width - bounds.width > ROUNDING_PX || fullBounds.height - bounds.height > ROUNDING_PX
 
     private fun axisMayHaveGrown(
         start: Float,

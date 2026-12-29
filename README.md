@@ -376,7 +376,9 @@ element whose frame may be a small ignored clickable's touch target, which Compo
 - A clickable around an ignored child is not reported when the tap lands on that child. If the clickable is
   itself no larger than 48dp and its centre is in the child, a tap beside the child is not reported either.
 - The bounds are those at the modifier's place in the chain. Put `autographIgnore()` before `clickable` and
-  `padding`: after a `padding`, a tap on the padding is recorded.
+  `padding`: after a `padding`, a tap on the padding is recorded. A child drawn outside them is recorded too.
+- In rows or icons smaller than 48dp and packed closely, some taps on the one before an ignored one are
+  not reported: the bridge gives that place to the ignored one.
 - If something drawn later covers the top or the start of an ignored clickable smaller than 48dp, a tap in
   the rest of its grown touch target can still be recorded. Give such an element 48dp.
 

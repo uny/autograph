@@ -32,7 +32,9 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   tap in the grown part reached the ignored element and was reported as `Element Clicked` with its
   `testTag`. Such a tap is now left out. Where the element's frame cannot show whether the small clickable
   is the ignored one, the tap is left out too: a clickable no larger than 48dp whose centre is in an ignored
-  child is no longer reported when tapped beside that child. The README lists what remains. Android is not
+  child is no longer reported when tapped beside that child. In rows smaller than 48dp without spacing,
+  some taps on the row before an ignored one were recorded under the ignored row's `testTag`; they are now
+  left out, not corrected. The README lists what remains. Android is not
   affected.
 - **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
   capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
