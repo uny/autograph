@@ -6,11 +6,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.LayoutDirection
 
 /**
  * What iOS autocapture consults instead of the semantics tree: the bounds of [autographIgnore]
@@ -45,10 +52,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
  */
 internal class AutocaptureClaims {
     /**
-     * Window-space bounds of live [autographIgnore] subtrees, keyed per call-site instance by an
-     * [IgnoredBoundsKey] naming the window each subtree draws in; read them through [ignoredBoundsApply].
+     * Where live [autographIgnore] subtrees are, keyed per call-site instance by an [IgnoredBoundsKey]
+     * naming the window each subtree draws in; read them through [ignoredBoundsApply].
      */
-    val ignored = mutableStateMapOf<IgnoredBoundsKey, Rect>()
+    val ignored = mutableStateMapOf<IgnoredBoundsKey, IgnoredRegion>()
 
     /**
      * The pointer release an observer last reported from, so that nested
@@ -164,6 +171,84 @@ internal class IgnoredBoundsKey(val window: Any?)
 internal fun ignoredBoundsApply(key: IgnoredBoundsKey, window: Any?): Boolean =
     key.window == null || window == null || key.window == window
 
+/**
+ * Where one [autographIgnore] subtree is, in window-space pixels.
+ *
+ * @property bounds the part of the subtree its ancestors leave visible.
+ * @property fullBounds the whole subtree, before any ancestor clips it.
+ * @property minimumTouchTarget the size Compose grows a smaller clickable's touch target to, as drawn
+ *   at this subtree's scale. A tap in the grown part lands outside [bounds]; see [mayHaveGrown].
+ * @property isRtl whether the subtree is laid out right to left.
+ */
+internal data class IgnoredRegion(
+    val bounds: Rect,
+    val fullBounds: Rect,
+    val minimumTouchTarget: Size,
+    val isRtl: Boolean = false,
+) {
+    /**
+     * Whether [frame], the accessibility frame of a tapped clickable, may be the grown touch target of
+     * something in this subtree, so that a tap on it outside [bounds] is still a tap on ignored content.
+     *
+     * Compose grows a small clickable evenly around its centre. Compose Multiplatform then trims the
+     * published frame wherever the grown frame of a clickable drawn later covers it, and that can cut
+     * into the element's own bounds: 20dp rows without spacing publish 20dp frames that sit 14dp too
+     * high. So the centre is worked out from the edge that was not trimmed. Later siblings are usually
+     * laid out below and after, which leaves the top and the start edge; the opposite edge is believed
+     * only when the frame still covers all of [bounds].
+     *
+     * Geometry cannot prove the answer, because the frame does not say what grew into it. A clickable
+     * that is not ignored, is itself no larger than the minimum on an axis where it reaches past an
+     * ignored child, and has its centre in that child, has the same frame. It loses its taps beside
+     * the child as it already does on it. That way round is deliberate: this is a privacy control, so
+     * the doubtful case is left out, not recorded. The other way, a small ignored clickable whose top
+     * or start is covered by something drawn later is still missed.
+     */
+    fun mayHaveGrown(frame: Rect): Boolean {
+        if (bounds.isEmpty) return false
+        // What is scrolled out of sight sits under other content, and says nothing about it.
+        if (bounds != fullBounds && !frame.overlaps(bounds)) return false
+        val horizontal = if (isRtl) {
+            axisMayHaveGrown(
+                -frame.right, -frame.left, -fullBounds.right, -fullBounds.left, -bounds.right, -bounds.left,
+                minimumTouchTarget.width,
+            )
+        } else {
+            axisMayHaveGrown(
+                frame.left, frame.right, fullBounds.left, fullBounds.right, bounds.left, bounds.right,
+                minimumTouchTarget.width,
+            )
+        }
+        return horizontal && axisMayHaveGrown(
+            frame.top, frame.bottom, fullBounds.top, fullBounds.bottom, bounds.top, bounds.bottom,
+            minimumTouchTarget.height,
+        )
+    }
+
+    private fun axisMayHaveGrown(
+        start: Float,
+        end: Float,
+        fullStart: Float,
+        fullEnd: Float,
+        visibleStart: Float,
+        visibleEnd: Float,
+        minimum: Float,
+    ): Boolean {
+        val full = (fullStart - ROUNDING_PX)..(fullEnd + ROUNDING_PX)
+        if (start in full && end in full) return true
+        // Longer than the minimum: not grown, so it is as large as it looks, and larger than the subtree.
+        if (end - start > minimum + ROUNDING_PX) return false
+        if (start + minimum / 2 in full) return true
+        val coversVisible = start <= visibleStart + ROUNDING_PX && end >= visibleEnd - ROUNDING_PX
+        return coversVisible && end - minimum / 2 in full
+    }
+
+    private companion object {
+        /** Frames cross the UIKit bridge as points, so a pixel edge can come back slightly off. */
+        const val ROUNDING_PX = 1f
+    }
+}
+
 /** The ambient [AutocaptureClaims], or null outside [AutographProvider] / when autocapture is disabled. */
 internal val LocalAutocaptureClaims = staticCompositionLocalOf<AutocaptureClaims?> { null }
 
@@ -180,6 +265,37 @@ internal fun Modifier.registerIgnoredBounds(): Modifier {
     val claims = LocalAutocaptureClaims.current ?: return this
     val window = currentAutocaptureWindow()
     val key = remember(window) { IgnoredBoundsKey(window) }
+    val minimumTouchTarget = with(LocalDensity.current) {
+        LocalViewConfiguration.current.minimumTouchTargetSize.toSize()
+    }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     DisposableEffect(claims, key) { onDispose { claims.ignored.remove(key) } }
-    return onGloballyPositioned { claims.ignored[key] = it.boundsInWindow() }
+    return onGloballyPositioned {
+        claims.ignored[key] = IgnoredRegion(
+            bounds = it.boundsInWindow(),
+            fullBounds = it.fullBoundsInWindow(),
+            minimumTouchTarget = it.sizeInWindow(minimumTouchTarget),
+            isRtl = isRtl,
+        )
+    }
+}
+
+/** [boundsInWindow] without the clipping its ancestors apply. */
+private fun LayoutCoordinates.fullBoundsInWindow(): Rect {
+    val corners = listOf(
+        Offset.Zero,
+        Offset(size.width.toFloat(), 0f),
+        Offset(0f, size.height.toFloat()),
+        Offset(size.width.toFloat(), size.height.toFloat()),
+    ).map(::localToWindow)
+    return Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
+}
+
+/** How large [size], in this node's own pixels, is drawn in the window: a scale above it applies. */
+private fun LayoutCoordinates.sizeInWindow(size: Size): Size {
+    val origin = localToWindow(Offset.Zero)
+    return Size(
+        (localToWindow(Offset(size.width, 0f)) - origin).getDistance(),
+        (localToWindow(Offset(0f, size.height)) - origin).getDistance(),
+    )
 }

@@ -310,6 +310,17 @@ private fun DemoScreen(lastTarget: String, lastProps: String, screenLog: String,
                     modifier = Modifier.padding(16.dp),
                 )
             }
+            // The same modifier on an element below the 48dp minimum touch target, which Compose grows past
+            // the element's bounds. A tap in the grown part reaches it and must not be captured either.
+            Box(
+                modifier = Modifier
+                    .testTag("ignored_small")
+                    .align(Alignment.CenterVertically)
+                    .size(width = 48.dp, height = 20.dp)
+                    .background(Color.Gray)
+                    .autographIgnore()
+                    .clickable {},
+            )
             DialogOpener()
         }
 

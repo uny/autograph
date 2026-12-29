@@ -369,6 +369,19 @@ there, so it needs no accessibility client (see *What is and isn't captured* bel
 never a click, so a tap on the element it marks is one autocapture owns. Use `autographIgnore()` for
 an element that should report neither.
 
+On iOS `Modifier.autographIgnore()` works by position, because the accessibility bridge does not say which
+subtree an element belongs to. A tap is left out when it lands in the ignored bounds, or beside them on an
+element whose frame may be a small ignored clickable's touch target, which Compose grows to 48dp. So:
+
+- A clickable around an ignored child is not reported when the tap lands on that child. If the clickable is
+  itself no larger than 48dp and its centre is in the child, a tap beside the child is not reported either.
+- The bounds are those at the modifier's place in the chain. Put `autographIgnore()` before `clickable` and
+  `padding`: after a `padding`, a tap on the padding is recorded.
+- If something drawn later covers the top or the start of an ignored clickable smaller than 48dp, a tap in
+  the rest of its grown touch target can still be recorded. Give such an element 48dp.
+
+Android reads the marker from the tapped element's ancestry and has none of these limits.
+
 The two platforms establish "already instrumented" differently, and it costs iOS one edge case.
 Android reads the marker off the tapped element's semantics ancestry. iOS cannot — Compose
 Multiplatform's UIKit accessibility bridge carries only the fixed `UIAccessibility` properties, not

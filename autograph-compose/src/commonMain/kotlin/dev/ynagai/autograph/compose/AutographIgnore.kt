@@ -14,6 +14,10 @@ internal val AutographIgnoredKey: SemanticsPropertyKey<Boolean> = SemanticsPrope
  * Marks a subtree as excluded from autocapture (see `AutocaptureConfig` / `AutographProvider`).
  * Explicit instrumentation ([trackClick]/[trackImpression]) inside the subtree is unaffected —
  * this only stops the ambient tap observer from reporting taps here on its own.
+ *
+ * On iOS the exclusion goes by position, and covers the bounds at this modifier's place in the chain:
+ * put it before `clickable` and `padding`. A tap on the grown touch target of a small clickable inside
+ * them is left out as well. See the README's "Autocapture" section for what follows from that.
  */
 public fun Modifier.autographIgnore(): Modifier = composed {
     semantics { this[AutographIgnoredKey] = true }.registerIgnoredBounds()
