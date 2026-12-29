@@ -1,18 +1,24 @@
 package dev.ynagai.autograph.compose
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -129,14 +135,14 @@ class AutocaptureClaimsGenerationTest {
     fun ignoredBoundsAreIndependentOfTheGeneration() {
         val claims = AutocaptureClaims()
         val key = IgnoredBoundsKey(window = null)
-        val bounds = Rect(0f, 0f, 10f, 10f)
-        claims.ignored[key] = bounds
+        val region = IgnoredRegion(Rect(0f, 0f, 10f, 10f), Rect(0f, 0f, 10f, 10f), Size(48f, 48f))
+        claims.ignored[key] = region
 
         val token = claims.openTapGeneration()
         claims.markInstrumentedClickExecuted()
         claims.closeTapGeneration(token)
 
-        assertEquals(bounds, claims.ignored[key], "autographIgnore has no execution to observe and must not ride on the generation")
+        assertEquals(region, claims.ignored[key], "autographIgnore has no execution to observe and must not ride on the generation")
     }
 
     /**
@@ -400,7 +406,7 @@ class AutocaptureClaimDisposalTest {
         }
         waitForIdle()
 
-        assertEquals(actualBoundsInWindow, claims?.ignored?.values?.singleOrNull())
+        assertEquals(actualBoundsInWindow, claims?.ignored?.values?.singleOrNull()?.bounds)
     }
 
     /**
@@ -423,15 +429,59 @@ class AutocaptureClaimDisposalTest {
             }
         }
         waitForIdle()
-        val boundsBeforeMove = claims?.ignored?.values?.singleOrNull()
+        val boundsBeforeMove = claims?.ignored?.values?.singleOrNull()?.bounds
         assertTrue(boundsBeforeMove != null, "expected exactly one ignored entry before moving")
 
         offset = 40.dp
         waitForIdle()
 
         assertEquals(1, claims?.ignored?.size, "expected the entry to be overwritten in place, not accumulated")
-        val boundsAfterMove = claims?.ignored?.values?.singleOrNull()
+        val boundsAfterMove = claims?.ignored?.values?.singleOrNull()?.bounds
         assertTrue(boundsAfterMove != boundsBeforeMove, "expected the stored bounds to reflect the new position")
+    }
+
+    @Test
+    fun registerIgnoredBoundsStoresTheWholeSubtreeBesideItsVisiblePart() = runComposeUiTest {
+        var claims: AutocaptureClaims? = null
+        setContent {
+            PlatformAutocaptureTestHost {
+                AutographProvider(NoopTracker(), autocapture = Autocapture()) {
+                    claims = LocalAutocaptureClaims.current
+                    Box(Modifier.size(20.dp).clipToBounds()) {
+                        Box(Modifier.offset(y = 15.dp).size(20.dp).autographIgnore())
+                    }
+                }
+            }
+        }
+        waitForIdle()
+
+        val region = claims?.ignored?.values?.singleOrNull() ?: error("expected one ignored entry")
+        assertEquals(region.fullBounds.height / 4, region.bounds.height, 1f)
+        assertEquals(region.fullBounds.top, region.bounds.top)
+    }
+
+    /** The touch target is grown before the scale is drawn, so its size in the window is scaled as well. */
+    @Test
+    fun registerIgnoredBoundsStoresTheMinimumTouchTargetAtTheScaleItIsDrawnAt() = runComposeUiTest {
+        var claims: AutocaptureClaims? = null
+        var minimum = 0f
+        setContent {
+            PlatformAutocaptureTestHost {
+                AutographProvider(NoopTracker(), autocapture = Autocapture()) {
+                    claims = LocalAutocaptureClaims.current
+                    minimum = with(LocalDensity.current) {
+                        LocalViewConfiguration.current.minimumTouchTargetSize.height.toPx()
+                    }
+                    Box(Modifier.scale(scaleX = 0.5f, scaleY = 2f).size(10.dp).autographIgnore())
+                }
+            }
+        }
+        waitForIdle()
+
+        val stored = claims?.ignored?.values?.singleOrNull()?.minimumTouchTarget
+        assertTrue(minimum > 0f, "expected this platform to have a minimum touch target")
+        assertEquals(minimum * 0.5f, stored?.width ?: 0f, 0.01f)
+        assertEquals(minimum * 2f, stored?.height ?: 0f, 0.01f)
     }
 }
 

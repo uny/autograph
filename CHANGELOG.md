@@ -28,9 +28,80 @@ What each artifact guarantees within 1.x ([#283], [ADR 0001](docs/adr/0001-publi
 - The `context.instrumentation` envelope keeps its own guarantee, unchanged: no field is renamed or
   changes type within a major version.
 
+**Events recorded by mistake are not part of the guarantee.** A minor release may correct events that do not
+match their documented meaning, which can change how many are recorded, when, in what order, and their
+`previous_screen` (ADR 0001 §6). The entry here says what changes in the data. Changing the documented
+meaning itself waits for a major version.
+
 **Kotlin floor.** 1.0 needs Kotlin 2.3 or later. During 1.x, a **minor** release may raise that floor
 when the library needs a newer line: a fix that needs Kotlin 2.4, or the Compose Multiplatform or AGP
 baselines this library tracks moving to 2.4 themselves. The release that raises it says so here.
+
+### Changed
+
+- **Six members of `ScopeStack` and `AmbientContext` are now `@AutographInternalApi`** ([#357]):
+  `ScopeStack.pushSurface`, `reparent`, `setScreenMasked`, both `setActive` overloads, and
+  `AmbientContext.screenMasked`. They drive Autograph's own screen and tap captures and are not a
+  supported API. Kotlin code that calls them stops compiling, with no deprecation window (ADR 0001
+  §5's pre-1.0 rule). Declare context with `push`, `update` and `remove` instead: push a frame when a
+  surface comes on display and remove it when it leaves. Remove the frames nested in it as well. When you
+  push it again, push them again too, with the new handle as their `parent`; otherwise their scope and
+  the surface's are both dropped. There is no replacement for keeping an inactive frame's position or
+  for masking a screen. If you need one of them, open an issue. Code already compiled keeps running, and
+  Swift still sees these members, but they may change in any release. This is part of settling the public API for 1.0 ([#283]).
+
+### Added
+
+- **The Swift products accept captures from an app's own Kotlin framework** ([#345]). The README told a
+  Kotlin Multiplatform app to pass its own `AutographScreenCapture`, `AutographElementCapture` and
+  `SegmentStamper` to `AutographUI` and `AutographSegmentSwift`, but those are different types from
+  `Autograph.xcframework`'s, so it did not compile. The app now declares that its types conform to
+  `AutographScreenCapturing`, `AutographScreenViewing`, `AutographElementCapturing`,
+  `AutographSegmentStamping` and `AutographSegmentStamped`, with empty extensions, and forwards its
+  `SegmentBridge` to `AutographSegmentBridge.connect(stamping:)`. The README's "iOS: with your own Kotlin
+  framework" has the code. Apps that use `Autograph.xcframework`'s types directly change nothing.
+
+### Documentation
+
+- **The known limits of `.autographScreen(_:)` are written down** ([#358]). The README lists where a SwiftUI
+  screen is recorded without being seen, or missed. ADR 0001 §6 says that a minor release may correct such
+  recordings.
+- **From 1.0 on, a deprecated API keeps compiling until the major release that removes it** ([#345]).
+  ADR 0001 §5 used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which
+  would have broken builds inside a major version. A deprecation will instead stay at `WARNING` for at
+  least two minor releases. Releases before 1.0 are not covered. Nothing is deprecated today.
+
+### Fixed
+
+- **iOS: a tap beside a small `Modifier.autographIgnore()` element was recorded.** Compose grows the touch
+  target of a clickable smaller than 48dp past its bounds, but the exclusion covered only the bounds. A
+  tap in the grown part reached the ignored element and was reported as `Element Clicked` with its
+  `testTag`. Such a tap is now left out ([#361]), unless something drawn later covers the element's top or
+  start, or the element is completely scrolled out of sight. Android is not affected.
+
+  **Some taps on elements that are not ignored are no longer recorded either**, because the element's frame cannot
+  always show which one was reached: taps beside ignored content on a clickable no larger than 48dp on the side
+  where it reaches past that content, taps on a control over the edge where ignored content is cut off, and some taps on the row before an ignored one in rows smaller than 48dp. The
+  latter were recorded under the ignored row's `testTag`. The README lists the cases and what to do about them.
+- **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
+  capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
+  for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
+  now shared by every copy of Autograph in the process. Update the Swift package and the Kotlin
+  dependencies together: an older version on either side does not share them.
+- **SwiftUI: a screen that changes while it is mounted is reported correctly** ([#355]). Three wrong
+  reports from `.autographScreen(_:)`:
+  - A new name was reported one step late: Home, Detail, Third arrived as Home, Home, Detail, and taps
+    carried the same late name.
+  - After a new capture was passed to `.autographScreenCapture(_:)`, for example on logout, the screen
+    view went to the old tracker and the new one got nothing.
+  - Either change on a screen covered by a `NavigationStack` push reported that screen as viewed, and a
+    new name also took over the taps of the screen on top. A covered screen is now reported when it is
+    shown again.
+- **iOS: `Autograph.xcframework` reports its own version** ([#356]). The published 0.14.0 framework put
+  `autograph/0.0.0-SNAPSHOT` in the envelope's `sdk` field, because the release built it without the
+  version. Releases since 0.3.0 ran the same build command. The Maven artifacts were right. **If you drop
+  development traffic by that value, you also drop real events** from iOS apps on the Swift package:
+  tell the two apart by the app's own version instead.
 
 ## [0.14.0] - 2026-12-18
 
@@ -2067,4 +2138,10 @@ Initial release.
 [#299]: https://github.com/uny/autograph/issues/299
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
+[#355]: https://github.com/uny/autograph/pull/355
+[#356]: https://github.com/uny/autograph/pull/356
+[#358]: https://github.com/uny/autograph/issues/358
+[#357]: https://github.com/uny/autograph/pull/357
+[#361]: https://github.com/uny/autograph/pull/361

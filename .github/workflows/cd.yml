@@ -90,12 +90,18 @@ jobs:
       # derivation above sits where it does: the floor check is allowed to fail, and a failure after
       # the publish would leave the version on Central with no xcframework asset behind it. Nothing
       # here depends on the publish having happened.
+      #
+      # `-Pversion` is what the framework reports as its own version in every event (`sdk`), so it has
+      # to match the publish below. Without it the build succeeds and reports 0.0.0-SNAPSHOT.
       - name: Build Autograph.xcframework
-        run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework --stacktrace
+        run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework -Pversion=${{ steps.version.outputs.VERSION }} --stacktrace
 
       # Same gate as ci.yml's swift-package job, on the slices that are about to ship (#197).
       - name: Check the iOS floor against Package.swift
         run: .github/scripts/check-ios-floor.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework
+
+      - name: Check the version the framework reports
+        run: .github/scripts/check-xcframework-version.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework "${{ steps.version.outputs.VERSION }}"
 
       - name: Publish to Maven Central
         run: ./gradlew publishToMavenCentral -Pversion=${{ steps.version.outputs.VERSION }} --stacktrace

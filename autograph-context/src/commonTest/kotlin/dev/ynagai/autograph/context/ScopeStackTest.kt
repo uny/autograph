@@ -1,5 +1,8 @@
+@file:OptIn(AutographInternalApi::class)
+
 package dev.ynagai.autograph.context
 
+import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.RESERVED_METADATA_KEY
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -774,5 +777,22 @@ class ScopeStackTest {
         val before = stack.current()
         stack.setActive(listOf(handle, ScopeStack().push()), true)
         assertSame(before, stack.current())
+    }
+
+    // #357: the advice in `remove`'s KDoc, for an app that removes and re-pushes a container.
+    @Test
+    fun a_container_pushed_again_needs_its_nested_frames_pushed_again_too() {
+        val stack = ScopeStack()
+        val container = stack.push(scope = props("container" to "1"))
+        val child = stack.push(scope = props("child" to "1"), parent = container)
+        assertEquals(props("container" to "1", "child" to "1"), stack.current().scope)
+
+        stack.remove(container)
+        val again = stack.push(scope = props("container" to "1"))
+        assertEquals(props(), stack.current().scope)
+
+        stack.remove(child)
+        stack.push(scope = props("child" to "1"), parent = again)
+        assertEquals(props("container" to "1", "child" to "1"), stack.current().scope)
     }
 }

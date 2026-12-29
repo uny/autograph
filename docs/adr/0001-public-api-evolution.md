@@ -18,6 +18,18 @@
 - **Amended:** 2026-11-28. §1: CI runs the Swift API digester on every PR
   ([#341](https://github.com/uny/autograph/issues/341)). The owner decided that this gates 1.0
   ([#283](https://github.com/uny/autograph/issues/283#issuecomment-7237435102))
+- **Amended:** 2026-12-24. §5 keeps a deprecation at `WARNING` until the major release that removes
+  the declaration. It used to raise it to `ERROR` in the second minor, which broke §1's
+  source-compatibility promise ([#345](https://github.com/uny/autograph/issues/345))
+- **Amended:** 2026-12-24. §2c and §2h cover the Swift protocols an app's own Kotlin framework
+  conforms to, and §4 the opt-out tables two copies of the library share
+  ([#345](https://github.com/uny/autograph/issues/345))
+- **Amended:** 2026-12-25. §2h lists the members of `ScopeStack` and `AmbientContext` that are
+  `@AutographInternalApi` while their type stays public
+  ([#357](https://github.com/uny/autograph/pull/357)). Decided by the owner on 2026-12-25. Reason:
+  they are the switches Autograph's own capture pipelines drive, the README never tells an app to
+  call them, and freezing them would fix the pipelines' internals for all of 1.x. Making one public again
+  is additive, so this can be revisited in any minor release if an app needs one.
 
 ## Context
 
@@ -294,6 +306,13 @@ sample app's `SwiftUIExplicitTracker` implement every member of `Tracker`, inclu
 `close`, `flush` and `reset`, which have Kotlin default bodies. Swift source compatibility is
 part of the 1.0 contract, so the rule follows Swift, the stricter of the two languages.
 
+**The Swift products' own protocols are frozen the same way.** `AutographUI` and
+`AutographSegmentSwift` accept the classes of an app's own Kotlin framework through protocols that
+repeat the members of our Kotlin classes (#345). The app writes the conformances, as empty
+extensions. A new requirement breaks such an app unless its Kotlin framework already has the member,
+which depends on a version we do not control. So their requirements are frozen for the major version,
+and a Swift product that needs more of a class takes it through a second protocol.
+
 **Why `is` works for Swift.** This was measured with Kotlin/Native 2.3.21, using a
 `macos_arm64` framework called from Swift. A Kotlin `x is Cap` check, where `Cap` is a
 second exported interface, returns `true` for a Swift class that adopts `Cap`. That holds
@@ -308,7 +327,8 @@ implementor never heard of goes unused, so the core's behavior when the probe fa
 **correct, not merely compiling**. Behavior that silently does the wrong thing is worse than a
 compile error, because it turns a break we would have caught into data loss we would not.
 If no fallback is correct, the capability is not optional, and it waits for the next major
-version.
+version. The one exception is a correction to what `.autographScreen` records, under the conditions in
+§6.
 
 The members that already have default bodies, such as `Transport.connect`/`flush`/`reset`
 and `SeqStore.flush()`, keep them. The defaults still save Kotlin implementors the work, and
@@ -397,7 +417,8 @@ removed: removing it would export the same trap. Revisit this when the 1.0 Swift
 #### 2h. Every public declaration, by artifact
 
 This is the 1.0 baseline, taken from `main` after 0.13.0. A row names a top-level declaration, or
-a nested type with its parent's name. Members are not listed: a member follows its type's category.
+a nested type with its parent's name. Members are not listed: a member follows its type's category,
+unless it is `@AutographInternalApi` itself, in which case the type's row names it.
 An overloaded function or a function declared once per platform has one row. In the category
 column, *entry* means the stateless entry points at the end of §2f, and *internal* means
 `@AutographInternalApi`, which is outside every tier (§1). *Undumped* marks a declaration that no
@@ -452,10 +473,10 @@ ABI dump covers, so review enforces it (§1).
 
 | Declaration | Category |
 |:--|:--|
-| `AmbientContext` | 2a |
+| `AmbientContext` | 2a; `screenMasked` is internal |
 | `DEFAULT_AUTOCAPTURE_EVENT_NAME` | entry |
 | `ScopeHandle` | 2a |
-| `ScopeStack` | 2f |
+| `ScopeStack` | 2f; `pushSurface`, `reparent`, `setScreenMasked` and `setActive` (both overloads) are internal |
 | `ScreenHistory` | 2f |
 | `continueScreenVisit` | internal |
 | `emitScreenView` | internal |
@@ -554,6 +575,9 @@ their type, as above.
 | Declaration | Category |
 |:--|:--|
 | `AutographButton` | entry |
+| `AutographElementCapturing` | 2c |
+| `AutographScreenCapturing` | 2c |
+| `AutographScreenViewing` | 2c |
 | `AutographTracking` | 2a |
 | `autograph` | entry; `EnvironmentValues`, get-only outside the module |
 | `autographElementCapture` | entry; `View` |
@@ -566,7 +590,9 @@ their type, as above.
 
 | Declaration | Category |
 |:--|:--|
-| `AutographSegmentBridge` | 2f; its member set is `SegmentBridge`'s (2c) |
+| `AutographSegmentBridge` | 2f; its member set is `SegmentBridge`'s (2c), plus `connect(stamping:)` |
+| `AutographSegmentStamped` | 2c |
+| `AutographSegmentStamping` | 2c |
 
 Three judgement calls in these tables, each reversible before 1.0:
 
@@ -587,8 +613,8 @@ Three judgement calls in these tables, each reversible before 1.0:
 - **`AutographSegmentBridge` is 2f.** The app constructs it with `init(analytics:)`, which is frozen,
   and passes it on as a `SegmentBridge`. So its `NSObject` superclass and its `SegmentBridge`
   conformance are frozen too, along with the existing members that satisfy that protocol. A new
-  member of its own is additive, as in 2f. Those members are exactly `SegmentBridge`'s requirements,
-  which 2c freezes for the major version, so the bridge never has to grow to keep conforming. That
+  member of its own is additive, as in 2f; `connect(stamping:)` is one. The rest are exactly
+  `SegmentBridge`'s requirements, which 2c freezes for the major version, so the bridge never has to grow to keep conforming. That
   is also why its own tier cannot be weaker than `SegmentBridge`'s: a bridge that stopped
   conforming would break every app that uses the product. The `init()` the API digester lists is
   the implicit `NSObject` override. Swift cannot call it (measured: `AutographSegmentBridge()` is
@@ -637,7 +663,7 @@ for t in AutographUI AutographSegmentSwift; do
          sub(/[^A-Za-z0-9_].*/, "", n); print n }
        /^(public +)?extension / {
          ext = $0; sub(/^(public +)?extension +/, "", ext); sub(/[^A-Za-z0-9_.].*/, "", ext)
-         pub = ($0 ~ /^public/); inext = !(ext in own); next }
+         pub = ($0 ~ /^public/); inext = !(ext in own) && $0 !~ /\{ *\}$/; next }
        /^}/ { inext = 0 }
        inext && /^    / && (pub || /^    (@[A-Za-z]+ +)*(public|open) /) &&
          /^    (@[A-Za-z]+ +)*((public|open|internal\(set\)|static|nonisolated) +)*(func +|var +|let +|subscript *[(<])/ {
@@ -716,29 +742,67 @@ on this contract.
   `fixtures/klib-diamond/run.sh` re-runs the whole matrix in about a minute — run it on a Kotlin
   bump, rather than assuming this bullet still holds.
 
+- **The iOS opt-out tables are a contract between copies of the library, and no ABI dump shows it.**
+  An app with its own Kotlin framework and the Swift package has two copies of `autograph-uikit` in
+  one process, possibly from different releases. They share their exclusions through two tables in
+  the main thread's dictionary (`ProcessWideRegistry.kt`). Within a major version the keys and the
+  objects stored under them do not change: a copy that stopped reading the old table would capture
+  taps the app excluded, with nothing logged. `ProcessWideRegistryTest` pins both.
+
 ### 5. Removal goes through deprecation, from 1.0 onward
 
 Everything above governs what may be *added*. The rule for taking something away, which applies
 once 1.0 ships:
 
 - A public declaration in a tiered artifact is removed only after at least **two minor releases**
-  carrying `@Deprecated`, and only in a **major** release. `WARNING` for the first of those minors,
-  `ERROR` for the second: a consumer who upgrades one minor at a time meets a warning before a
-  compile error, and a compile error before the symbol is gone.
+  carrying `@Deprecated`, and only in a **major** release. It stays at `DeprecationLevel.WARNING`
+  until that major. `ERROR` stops existing source from compiling, in Swift too, where Kotlin/Native
+  exports it as `unavailable`, and §1 promises source compatibility within a major version. So a
+  consumer meets a warning for at least two minors, and a compile error only with the major version
+  that removes the declaration. A build that turns warnings into errors has chosen to fail on the
+  warning; the guarantee does not cover that setting.
 - Every `@Deprecated` carries a `ReplaceWith` when a mechanical replacement exists, and names the
   alternative in prose when it does not. "Deprecated, removed in the next major" with no successor
   is a design gap, not a deprecation.
 - The CHANGELOG entry that introduces a deprecation states the release the removal is planned for.
   Moving that target later is fine; moving it earlier is not.
-- Before 1.0 this does not apply — the README's stability banner says so, and
-  `Modifier.autocaptureScope` was deprecated for removal at 1.0 under the pre-1.0 rule, with no
-  window, and removed by #283. It was grandfathered rather than retro-fitted: applying the rule
-  above to it would have held a superseded API past the release that is meant to be the clean line.
+- Before 1.0 this does not apply. `Modifier.autocaptureScope` was deprecated for removal at 1.0
+  under the pre-1.0 rule, with no window, and removed by #283. It was grandfathered rather than
+  retro-fitted: applying the rule above to it would have held a superseded API past the release that
+  is meant to be the clean line.
 - The Swift package's products use `@available(*, deprecated, renamed:, message:)` for the same
-  two minors, and the removal waits for a major release in the same way. They have no `ERROR` step:
-  `@available(*, unavailable)` makes existing code stop compiling, which their source-only tier
-  (§1) forbids within a major version.
+  two minors, and the removal waits for a major release in the same way. `@available(*, unavailable)`
+  is Swift's equivalent of `ERROR`, and is ruled out within a major version for the same reason.
 - `@AutographInternalApi` declarations are exempt, as they are from every other rule here.
+
+### 6. A wrong recording may be corrected in a minor release
+
+The tiers in §1 cover declarations. They do not promise that an event recorded by mistake stays.
+
+- What an event means is what its documentation says, not the callback that triggers it today. `Screen Viewed`
+  from `.autographScreen` stands for a screen the user is looking at. That it is recorded from SwiftUI's
+  `onAppear` is the current implementation.
+- A minor release may correct events that do not match their documented meaning, even though this changes how
+  many are recorded, when, in what order, and their `previous_screen`. The CHANGELOG entry says what changes in
+  the data, so that a step in a dashboard can be explained.
+- Changing the documented meaning itself is a breaking change, and waits for a major release.
+- A correction that needs more from one of `AutographUI`'s own protocols takes a second protocol (§2c). For an app
+  that has not declared the new conformance, the fallback may be the behavior it already has, known errors
+  included. This is an exception to §2c, which asks for a correct fallback: that rule keeps a new capability from
+  doing harm where it is missing, and here nothing gets worse for such an app.
+
+The exception is narrow. All of these hold:
+
+- It covers which screen views `.autographScreen` records, and the screen a tap carries. It does not cover what is
+  left out or masked, or which tracker receives an event. An error there needs a correct fallback.
+- The README of an earlier release already listed the error.
+- For an app without the conformance, everything recorded stays as it was in the release before the correction, and
+  a test holds it there.
+- That app is told: a diagnostic is logged once, and the CHANGELOG entry and the README name the conformance that
+  corrects the error. The README keeps the error listed until the next major.
+
+[#358](https://github.com/uny/autograph/issues/358) is the first case: 1.0 ships with it, and the README lists
+what is recorded wrongly.
 
 ## Consequences
 

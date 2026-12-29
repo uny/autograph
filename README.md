@@ -14,7 +14,8 @@ stamped onto every event:
 - **`event_id`** — time-ordered [UUIDv7](https://www.rfc-editor.org/rfc/rfc9562) by
   default (pluggable), reused as the transport's message id for deduplication.
 - **`seq`** — a per-session and/or device-lifetime sequence number. Gaps reveal event
-  loss; the sequence restores in-session ordering without trusting client timestamps.
+  loss (with `SeqPersistence.Chunked`, an app restart also skips numbers); the sequence restores
+  in-session ordering without trusting client timestamps.
 - **`session_id` / `session_start`** — timeout-based sessions that survive process
   restarts.
 - **`event_timestamp`** — captured the moment `track`/`screen`/`identify` is called, whichever
@@ -68,6 +69,17 @@ Declarations marked `@AutographInternalApi` are outside every tier and may chang
 [ADR 0001](docs/adr/0001-public-api-evolution.md) has the full rules: what may be added to each public
 type, how a declaration is deprecated and removed, and which surfaces are checked mechanically.
 
+**What a minor release may still change:**
+
+- **Events recorded by mistake.** What an event means is what this README and the API documentation say.
+  A minor release may correct events that do not match that, which can change how many are recorded, when,
+  in what order, and their `previous_screen`. The CHANGELOG says what changes in the data. The errors known
+  today are listed under [Autocapture](#autocapture) and
+  [`.autographScreen`](#ios-swiftui-screens-with-autographscreen). Changing what an event is documented to
+  mean waits for a major version.
+- **The Kotlin version you need.** 1.0 needs Kotlin 2.3 or later. A minor release may raise that when a fix
+  needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to 2.4.
+
 **The envelope is stable too, separately from the API.** The fields stamped under
 `context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
 `global_seq`, `session_id`, `session_start`, `sdk`, `event_timestamp`, `schema_version`,
@@ -114,7 +126,8 @@ val tracker = Autograph {
 // dependency (AutographSegmentSwift product), then:
 let analytics = Analytics(configuration: Configuration(writeKey: "WRITE_KEY"))
 let bridge = AutographSegmentBridge(analytics: analytics)
-// Pass `bridge` to Kotlin's SegmentTransport(bridge) when constructing your Autograph tracker.
+// Pass `bridge` to Kotlin's SegmentTransport(bridge) when constructing your Autograph tracker. If the
+// tracker is built in your own Kotlin framework, see "iOS: with your own Kotlin framework" below.
 ```
 
 ```kotlin
@@ -185,13 +198,10 @@ AutographProvider(tracker, autocapture = Autocapture()) {
   by launch argument rather than in-app navigation (see `ContentView.swift`), so each is independent of
   taps on the others.
 
-  One of those screens — the explicit SwiftUI instrumentation sample — additionally links the shipped
-  `AutographUI` product, and therefore `Autograph.xcframework`, alongside `sample_shared`. That is the
-  only way to exercise `AutographButton` itself: unlike `.autographScreen`, it has no Kotlin half, so a
-  shape-identical copy driven through a `sample_shared` facade would verify only the copy. Building the
-  sample therefore needs `./gradlew :autograph-apple:assembleAutographReleaseXCFramework` first (see
-  [the note on the umbrella](#ios-autographsegmentswift) for why the two frameworks cannot share state —
-  that screen shares none, using its own tracker, stack and capture throughout).
+  Some of those screens additionally link the shipped `AutographUI` product, and therefore
+  `Autograph.xcframework`, alongside `sample_shared`. The SwiftUI navigation and opt-out screens use it
+  with `sample_shared`'s own captures, which is the setup [described below](#ios-with-your-own-kotlin-framework).
+  Building the sample therefore needs `./gradlew :autograph-apple:assembleAutographReleaseXCFramework` first.
 
 ### Scoped context
 
@@ -380,6 +390,39 @@ there, so it needs no accessibility client (see *What is and isn't captured* bel
 never a click, so a tap on the element it marks is one autocapture owns. Use `autographIgnore()` for
 an element that should report neither.
 
+`Modifier.autographIgnore()` means the same on both platforms: a tap on an element inside the subtree is not
+captured. On iOS it is worked out from positions, because the accessibility bridge does not say which subtree an
+element belongs to. A tap is left out when it lands in the ignored bounds, or when the frame of the element it
+reached may be the touch target of a small ignored clickable, which Compose grows to 48dp by default. When the
+frame cannot tell, the tap is left out rather than recorded. That is sometimes wrong, and a later 1.x release may
+correct the cases below, so do not rely on them.
+
+Left out, although the element is not ignored:
+
+- A clickable around or over ignored content, when the tap lands on that content.
+- The same clickable when tapped beside that content, if it reaches past the content only on a side where it is
+  no larger than about 48dp, and its centre on that side is in the content. A 48dp icon button around an ignored
+  icon is one. So are a 48dp high row whose ignored text fills its width, and a 48dp button floating over an
+  ignored row.
+- A clickable of any size over the edge where ignored content is cut off, such as a toolbar button over an ignored
+  list scrolled under it, if it overlaps the visible part and reaches less than 48dp past it.
+- In rows or icons smaller than 48dp and packed closely, part of the one before an ignored one. For 20dp rows
+  without spacing it is the last 14dp.
+
+If you need those events, put `autographIgnore()` on a clickable of its own and not on content inside a small one,
+or instrument the element with `trackClick`, which `autographIgnore()` does not affect.
+
+Recorded, although the element is ignored:
+
+- A child drawn outside the ignored bounds. They are those at the modifier's place in the chain, so put
+  `autographIgnore()` before `clickable` and `padding`: after a `padding`, a tap on the padding can be recorded.
+- A tap in the grown touch target of an ignored clickable smaller than 48dp, outside its bounds, if something drawn
+  later covers its top or start. A list with `reverseLayout` may do this. Give such an element 48dp.
+- A tap just outside the edge behind which an ignored clickable is completely hidden, for example by scrolling:
+  its touch target can still reach past that edge.
+
+Android reads the marker from the tapped element's ancestry and has none of these limits.
+
 The two platforms establish "already instrumented" differently, and it costs iOS one edge case.
 Android reads the marker off the tapped element's semantics ancestry. iOS cannot — Compose
 Multiplatform's UIKit accessibility bridge carries only the fixed `UIAccessibility` properties, not
@@ -533,7 +576,7 @@ Every event now carries — this shape is the stable envelope contract described
     "event_id": "0197c9a1-…",   // UUIDv7, also used as messageId
     "session_id": "0197c99f-…",
     "session_start": 1783585920000,
-    "seq": 42,                   // gap ⇒ an event was lost, see below — PerSession (the default) or Both
+    "seq": 42,                   // gap ⇒ an event was lost (see below) — PerSession (the default) or Both
     "global_seq": 1337,          // the same for the device's lifetime — PerDevice or Both, omitted otherwise
     "sdk": "autograph/0.1.0",
     "event_timestamp": "2026-07-11T09:12:03.456Z", // captured at call time, not the transport's own
@@ -548,9 +591,10 @@ Every event now carries — this shape is the stable envelope contract described
 }
 ```
 
-A gap in `seq` or `global_seq` means a lost event under the default `SeqPersistence.EveryEvent`. With
-`SeqPersistence.Chunked`, a restart resumes at the next chunk boundary, so it can also skip numbers
-that were never assigned.
+Under the default `SeqPersistence.EveryEvent`, a gap in `seq` or `global_seq` means an event took a
+number and did not arrive with it: it was lost, or, rarely, stamping it failed (an id generator of your
+own that throws). `SeqPersistence.Chunked(n)` with `n` above 1 also skips up to `n` numbers each time the
+app restarts, so there a gap of that size at a restart is not evidence of loss.
 
 `screen_view_id` ties an event to one visit of a screen: a new id for every `Screen Viewed` the
 library emits, carried by that screen view and by the events the library records while the screen is
@@ -1028,20 +1072,9 @@ identity: `SegmentTransport` has rotated the session before it calls it.
 
 `Autograph.xcframework` is a single umbrella framework carrying the whole Kotlin iOS surface — tracker
 core, the ambient scope/screen stack, UIKit capture, and the Segment bridge — emitted by the
-`autograph-apple` aggregation module. It has to be one framework: Kotlin/Native prefixes every exported
-Objective-C class with its framework's name, so splitting it would make a `Tracker` from one framework
-a different ObjC type than a `Tracker` from another, and a hybrid app uses more than one part together.
-
-**Splitting it also breaks the tap opt-out, silently and open.** Kotlin/Native embeds all reachable
-Kotlin code into *each* framework, so two frameworks carrying `autograph-uikit` carry two independent
-copies of its registries. Register a view or region through one and install tap capture through the
-other, and the resolver consults a registry that has never heard of your exclusion: taps you opted out of
-are captured, with nothing logged. Reach `registerAutographIgnoredView` / `.autographIgnore()` and
-`installAutographNativeTapCapture` through the same framework — which the umbrella gives you by
-construction, and which is why this repo's own sample registers through `sample_shared` (the framework it
-installs capture from) rather than through the umbrella, even though the sample app links both. Its one
-umbrella-linked screen is *explicit* instrumentation only: no capture is installed there and no registry
-is consulted, so there is nothing for a second copy to be out of step with.
+`autograph-apple` aggregation module. It has to be one framework: Kotlin/Native gives every framework its
+own copy of the Kotlin code and its own Objective-C classes, so splitting it would make a `Tracker` from
+one framework a different type from a `Tracker` from another, and an app uses more than one part together.
 
 `Package.swift` lives at the repository root (not a subdirectory) specifically so external apps
 can add it the normal way, `.package(url: "https://github.com/uny/autograph.git", from: "…")` —
@@ -1054,6 +1087,84 @@ Its `Autograph` binary target picks one of two sources depending on what's on di
   changes included.
 - **External consumers**: otherwise, falls back to a checksummed download from that version's
   GitHub Release asset (`Autograph.xcframework.zip`).
+
+## iOS: with your own Kotlin framework
+
+A Kotlin Multiplatform app usually builds its own framework (`Shared` here), and its tracker and
+`ScopeStack` live there. The Swift products are built against `Autograph.xcframework`, whose classes are
+different types, so `Shared`'s objects need a short declaration before the Swift products accept them.
+
+Export the Autograph modules from your framework, so that Swift sees their classes:
+
+```kotlin
+// shared/build.gradle.kts — each exported module must also be an `api` dependency of iosMain
+it.binaries.framework {
+    baseName = "Shared"
+    export("dev.ynagai.autograph:autograph-core:<version>")
+    export("dev.ynagai.autograph:autograph-context:<version>")
+    export("dev.ynagai.autograph:autograph-uikit:<version>")
+    export("dev.ynagai.autograph:autograph-segment:<version>") // for the Segment transport
+}
+```
+
+For `AutographUI`, declare that your captures have the members it needs. The extensions are empty because
+they do. Name the module on both sides, as here: without it the compiler warns about the conformance.
+
+```swift
+import AutographUI
+import Shared
+
+extension Shared.AutographScreenView: AutographUI.AutographScreenViewing {}
+extension Shared.AutographScreenCapture: AutographUI.AutographScreenCapturing {}
+extension Shared.AutographElementCapture: AutographUI.AutographElementCapturing {}
+```
+
+`.autographScreenCapture(_:)` and `.autographElementCapture(_:)` then take your captures, and everything in
+the two sections below works as written.
+
+For `AutographSegmentSwift`, write a bridge for your framework's `SegmentBridge` that forwards to
+`AutographSegmentBridge`, and pass it to your `SegmentTransport`:
+
+```swift
+import AutographSegmentSwift
+import Segment
+import Shared
+
+extension Shared.SegmentStamp: AutographSegmentSwift.AutographSegmentStamped {}
+extension Shared.SegmentStamper: AutographSegmentSwift.AutographSegmentStamping {}
+
+final class AppSegmentBridge: NSObject, Shared.SegmentBridge {
+    private let segment: AutographSegmentBridge
+
+    init(analytics: Analytics) { segment = AutographSegmentBridge(analytics: analytics) }
+
+    func connect(stamper: Shared.SegmentStamper) { segment.connect(stamping: stamper) }
+    func track(name: String, propertiesJson: String, metadataJson: String) {
+        segment.track(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func screen(name: String, propertiesJson: String, metadataJson: String) {
+        segment.screen(name: name, propertiesJson: propertiesJson, metadataJson: metadataJson)
+    }
+    func identify(userId: String, traitsJson: String) {
+        segment.identify(userId: userId, traitsJson: traitsJson)
+    }
+    func flush() { segment.flush() }
+    func reset() { segment.reset() }
+}
+```
+
+[Opting out of tap capture](#ios-excluding-native-content-from-tap-capture) needs no declaration: an
+exclusion made through either framework applies to a tap capture installed from the other.
+
+- **Use the same Autograph version for the Swift package and your Kotlin dependencies.** In particular, up
+  to 0.14.0 an exclusion was visible only to its own framework: `.autographIgnore()` compiled and excluded
+  nothing. Both sides must be newer than that.
+- **Install each capture from your framework only.** Everything except the exclusions is still separate per
+  framework, including the tracker, the `ScopeStack` and the tap capture itself.
+- The app carries two Kotlin runtimes, its own and the one in `Autograph.xcframework`, and grows
+  accordingly.
+
+An app without Kotlin code of its own needs none of this: it uses `Autograph.xcframework`'s types directly.
 
 ## iOS: SwiftUI clicks with `AutographButton`
 
@@ -1160,7 +1271,8 @@ Map *subtype* unchecked, and reading it there is a SIGSEGV rather than a catchab
 > SwiftUI shell. A **pure-Swift** app (no KMP module) can already implement `SegmentBridge`
 > (`AutographSegmentSwift`) and use `.autographScreen` (`AutographUI`), but there is not yet a
 > Swift-idiomatic way to *construct* a `Tracker` — tracked as its own epic in
-> [#94](https://github.com/uny/autograph/issues/94). The snippets below assume the hybrid shape.
+> [#94](https://github.com/uny/autograph/issues/94). The snippets below assume the hybrid shape, with
+> [the declarations it needs](#ios-with-your-own-kotlin-framework) in place.
 
 Native screen capture auto-emits `Screen Viewed` for UIKit `UIViewController` transitions (an opt-in
 `viewDidAppear:` swizzle). It cannot see **SwiftUI** screens: every SwiftUI screen is one
@@ -1188,6 +1300,31 @@ RecipeDetail().autographScreen("RecipeDetail")         // on each screen
 A missing `.autographScreenCapture(_:)` is **loud** — it traps in debug and logs a fault in release,
 rather than silently dropping every screen view.
 
+**Known limits.** `.autographScreen` stands for the screen the user is looking at. Today it learns that from
+SwiftUI's `onAppear` and `onDisappear`, which do not always match what is on display
+([#358](https://github.com/uny/autograph/issues/358)):
+
+- **A deep link or a restored path** that opens with a screen pushed over others can record the covered
+  screens as viewed. Going back to one of them may not be recorded. A later `previous_screen` can then be
+  wrong. After a restored path on iOS 16.4, taps on every screen of that path also carried the name of the root
+  screen.
+- **A back swipe that the user cancels** can record the screen beneath, again for each cancelled swipe, and
+  later screen views can lose their `previous_screen`.
+- **A screen that gets a new name while a sheet or a full-screen cover is over it** is recorded, and takes over
+  the taps made in the sheet or cover. So does a screen that gets a new capture, for example on logout, unless
+  the screen in the sheet gets the new capture too. Then both are recorded, and the taps stay right.
+
+A screen view recorded this way looks like any other: it has its own `screen_view_id` and the covered screen's
+scope. So do not read a `Screen Viewed` from SwiftUI as proof that the user saw the screen.
+
+Pushing, going back, switching tabs, and opening a sheet or a cover are recorded as you would expect. Closing a
+sheet does not record the screen under it again, so the next screen view has the sheet as its
+`previous_screen`. All of this was measured on iOS 16.4, 17.5, 18.6 and 26.4 simulators, except the cancelled
+swipe on 16.4 and a new capture under a full-screen cover. iOS 15 is supported but was not measured.
+
+A later 1.x release may correct these cases, which changes how many screen views are recorded, when, and in what
+order. Do not rely on a screen view being recorded at `onAppear`.
+
 **Hybrid double-emit.** If you host a `.autographScreen` SwiftUI screen inside an *app-bundle*
 `UIViewController` (not a plain `UIHostingController`, which the swizzle already skips) while native
 screen capture is also installed, both could report that screen. Return `null` from that controller's
@@ -1198,6 +1335,10 @@ screen capture is also installed, both could report that screen. Return `null` f
 The native counterpart of Compose's `Modifier.autographIgnore()` — a **privacy** control for subtrees
 that must not be autocaptured (a payment field, anything sensitive). Explicit `trackClick` inside an
 excluded subtree still fires; only *ambient* tap autocapture is suppressed.
+
+An exclusion holds for the whole process, so it does not matter which framework installed the tap capture
+if your app has [its own Kotlin framework](#ios-with-your-own-kotlin-framework). Both must be newer than
+0.14.0.
 
 ```swift
 import AutographUI
