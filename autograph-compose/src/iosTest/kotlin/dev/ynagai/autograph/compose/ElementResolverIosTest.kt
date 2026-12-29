@@ -628,7 +628,7 @@ class ElementResolverIosTest {
 
     /**
      * The same with the toolbar's button reaching into the visible part. It fits in the whole ignored list,
-     * but reaches further into the hidden part than the frame of anything in the list can.
+     * but reaches further past the visible part than the frame of anything in the list can.
      */
     @Test
     fun resolveIosElementReportsAnElementReachingFromTheHiddenPartOfAnIgnoredOneIntoTheVisible() {
@@ -643,30 +643,58 @@ class ElementResolverIosTest {
         assertEquals("tapped", target)
     }
 
-    /** Measured on Compose Multiplatform 1.12.1: a 20dp element cut off at the bottom publishes 26dp past the clip. */
-    @Test
-    fun resolveIosElementReturnsNullInTheGrownTouchTargetOfAnIgnoredElementCutOffAtTheBottom() {
-        assertNull(
-            targetWithIgnored(
-                frame = Rect(120f, 346f, 220f, 394f),
-                ignored = Rect(120f, 360f, 220f, 368f),
-                full = Rect(120f, 360f, 220f, 380f),
-                x = 170f,
-                y = 378f,
-            ),
-        )
-    }
-
-    /** A large element cut off at the top publishes 24dp past the clip. */
+    /**
+     * Frames measured on Compose Multiplatform 1.12.1 for ignored elements partly cut off by a 40dp clip. They
+     * reach up to 40dp past it at the bottom, not the 24dp that half the minimum would give.
+     */
     @Test
     fun resolveIosElementReturnsNullPastTheClipOfAPartlyHiddenIgnoredElement() {
+        fun assertLeftOut(frame: Rect, visible: Rect, full: Rect, x: Float, y: Float, message: String) =
+            assertNull(targetWithIgnored(frame, visible, x, y, full), message)
+
+        fun column(
+            frame: ClosedFloatingPointRange<Float>,
+            visible: ClosedFloatingPointRange<Float>,
+            full: ClosedFloatingPointRange<Float>,
+            message: String,
+        ) {
+            fun ClosedFloatingPointRange<Float>.rect() = Rect(16f, start, 116f, endInclusive)
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), 66f, frame.start + 1f, "$message, first edge")
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), 66f, frame.endInclusive - 1f, "$message, last edge")
+        }
+
+        fun row(
+            frame: ClosedFloatingPointRange<Float>,
+            visible: ClosedFloatingPointRange<Float>,
+            full: ClosedFloatingPointRange<Float>,
+            message: String,
+        ) {
+            fun ClosedFloatingPointRange<Float>.rect() = Rect(start, 564f, endInclusive, 620f)
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), frame.start + 1f, 590f, "$message, first edge")
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), frame.endInclusive - 1f, 590f, "$message, last edge")
+        }
+
+        column(304f..350f, 328f..336f, 316f..336f, "20dp, cut off at the top")
+        column(346f..394f, 360f..368f, 360f..380f, "20dp, cut off at the bottom")
+        column(304f..348f, 328f..348f, 268f..348f, "80dp, cut off at the top")
+        column(472f..520f, 472f..492f, 472f..672f, "200dp, cut off at the bottom")
+        column(484f..532f, 488f..492f, 488f..528f, "40dp, cut off at the bottom")
+        column(428f..460f, 452f..456f, 416f..456f, "40dp, cut off at the top")
+        row(22f..68f, 46f..54f, 34f..54f, "20dp, cut off at the start")
+        row(164f..212f, 178f..186f, 178f..198f, "20dp, cut off at the end")
+        row(266f..314f, 266f..286f, 266f..466f, "200dp, cut off at the end")
+    }
+
+    /** A limit the README lists: nearer than the minimum to the visible part, the button could be in the list. */
+    @Test
+    fun resolveIosElementLeavesOutAnElementOverTheEdgeWhereAnIgnoredOneIsCutOff() {
         assertNull(
             targetWithIgnored(
-                frame = Rect(0f, 40f, 400f, 100f),
+                frame = Rect(100f, 20f, 200f, 80f),
                 ignored = Rect(0f, 64f, 400f, 100f),
                 full = Rect(0f, -300f, 400f, 100f),
-                x = 200f,
-                y = 50f,
+                x = 150f,
+                y = 30f,
             ),
         )
     }
