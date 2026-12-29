@@ -254,7 +254,7 @@ There's a `JsonObject` overload for non-string values. Notes:
   LazyColumn {
       items(articles) { article ->
           AutographElementScope("article_id" to article.id) {
-              Row(Modifier.clickable { open(article) }) { ArticleRow(article) }
+              Row(Modifier.testTag("article_row").clickable { open(article) }) { ArticleRow(article) }
           }
       }
   }
