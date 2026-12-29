@@ -3,11 +3,13 @@ package dev.ynagai.autograph.compose
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.uikit.LocalUIView
 import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.EmptyJsonObject
 import dev.ynagai.autograph.uikit.AUTOGRAPH_SCOPE_IDENTIFIER_PREFIX
 import dev.ynagai.autograph.uikit.AxPoint
+import dev.ynagai.autograph.uikit.accessibilityBoundsInWindowPx
 import dev.ynagai.autograph.uikit.accessibilityIdentifierOrNull
 import dev.ynagai.autograph.uikit.deepestAccessibilityHitPath
 import dev.ynagai.autograph.uikit.isAccessibilityDisabled
@@ -42,7 +44,9 @@ import platform.UIKit.UIView
  * than "is a registered rect an ancestor of the hit node" (what Android's [resolveAutocaptureTarget]
  * does) — so a tap can be suppressed by an [autographIgnore]'d element that isn't on the hit path,
  * merely overlapping it at that position (e.g. mid-scroll/transition, or a stale entry for a
- * composable that's still composed but visually covered). Android can't have this failure mode since
+ * composable that's still composed but visually covered). A tap beside the rect is suppressed as well
+ * when the tapped element's frame may be a touch target grown from inside it; see
+ * [IgnoredRegion.mayHaveGrown]. Android can't have this failure mode since
  * it only ever looks at the hit node's own ancestor chain.
  */
 @Composable
@@ -69,7 +73,7 @@ internal fun resolveIosElement(
 ): AutocaptureTarget? {
     if (claims != null) {
         // Only this window's: bounds measured in a window behind a Dialog share these coordinates.
-        if (claims.ignored.any { (key, bounds) -> ignoredBoundsApply(key, view) && bounds.contains(position) }) return null
+        if (claims.ignored.any { (key, region) -> ignoredBoundsApply(key, view) && region.bounds.contains(position) }) return null
         // Suppress whatever this dispatch would have resolved to, not just the element that ran.
         //
         // That is deliberately weaker than "the resolved element is the instrumented one", and the
@@ -112,6 +116,9 @@ internal fun resolveIosElement(
         view, view, AxPoint(position.x, position.y), scale, allowScopeContainerDescent = true,
     ) ?: return null
     val nearestClickable = path.nearestAccessibilityClickable() ?: return null
+    // The check above asks where the tap landed; this one asks what it reached. Compose grows a small
+    // clickable's touch target past its bounds, so a tap can reach an ignored element from outside them.
+    if (claims != null && claims.isGrownFromIgnored(nearestClickable, view, scale)) return null
     // A disabled element takes the hit and is vetoed here, exactly as Android's
     // resolveAutocaptureTarget vetoes SemanticsProperties.Disabled (#128) — measured on-device,
     // tapping one fires no handler at all, not even its enabled clickable parent's. Confined to the
@@ -135,6 +142,15 @@ internal fun resolveIosElement(
     // root→hit node, so a deeper wrapper folds in later and wins a key clash, matching both Android's
     // resolveAutocaptureTarget and how nested scopes compose everywhere else.
     return AutocaptureTarget(identifier, path.scopeOnPath())
+}
+
+/** Whether [clickable]'s frame may be the grown touch target of ignored content; see [IgnoredRegion.mayHaveGrown]. */
+@OptIn(AutographInternalApi::class)
+private fun AutocaptureClaims.isGrownFromIgnored(clickable: Any, view: UIView, scale: Float): Boolean {
+    if (ignored.isEmpty()) return false
+    val frame = clickable.accessibilityBoundsInWindowPx(view, scale)
+        ?.let { Rect(it.left, it.top, it.right, it.bottom) } ?: return false
+    return ignored.any { (key, region) -> ignoredBoundsApply(key, view) && region.mayHaveGrown(frame) }
 }
 
 /**

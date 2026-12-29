@@ -2,6 +2,7 @@ package dev.ynagai.autograph.compose
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.EmptyJsonObject
 import dev.ynagai.autograph.uikit.AUTOGRAPH_SCOPE_IDENTIFIER_PREFIX
@@ -348,7 +349,7 @@ class ElementResolverIosTest {
     fun resolveIosElementReturnsNullWhenThePositionIsInsideAnIgnoredClaim() {
         val (root, position) = buildRootWithButton()
         val claims = AutocaptureClaims()
-        claims.ignored[IgnoredBoundsKey(root)] = Rect(0f, 0f, 100f, 100f)
+        claims.ignored[IgnoredBoundsKey(root)] = ignoredRegion(Rect(0f, 0f, 100f, 100f))
 
         val result = resolveIosElement(root, claims, position)
 
@@ -464,7 +465,7 @@ class ElementResolverIosTest {
     fun resolveIosElementStillHonoursIgnoredBoundsWithNoExecutionRecorded() {
         val (root, position) = buildRootWithButton()
         val claims = AutocaptureClaims()
-        claims.ignored[IgnoredBoundsKey(root)] = Rect(0f, 0f, 100f, 100f)
+        claims.ignored[IgnoredBoundsKey(root)] = ignoredRegion(Rect(0f, 0f, 100f, 100f))
         claims.openTapGeneration()
 
         val result = resolveIosElement(root, claims, position)
@@ -482,19 +483,227 @@ class ElementResolverIosTest {
         val (root, position) = buildRootWithButton()
         val claims = AutocaptureClaims()
         val behind = IgnoredBoundsKey(UIView())
-        claims.ignored[behind] = Rect(0f, 0f, 100f, 100f)
+        claims.ignored[behind] = ignoredRegion(Rect(0f, 0f, 100f, 100f))
 
         assertEquals("share_button", resolveIosElement(root, claims, position)?.identifier)
 
-        claims.ignored[IgnoredBoundsKey(root)] = Rect(0f, 0f, 100f, 100f)
+        claims.ignored[IgnoredBoundsKey(root)] = ignoredRegion(Rect(0f, 0f, 100f, 100f))
         assertNull(resolveIosElement(root, claims, position))
+    }
+
+    /** [bounds] as `registerIgnoredBounds` records it on this screen: a 48dp minimum, in pixels. */
+    private fun ignoredRegion(bounds: Rect, full: Rect = bounds, isRtl: Boolean = false) =
+        IgnoredRegion(bounds, full, Size(48f * scale.toFloat(), 48f * scale.toFloat()), isRtl)
+
+    /**
+     * The target of a tap at ([x], [y]) on a button framed [frame], with [ignored] ignored; [full] is
+     * [ignored] before an ancestor clipped it. All in points.
+     */
+    private fun targetWithIgnored(
+        frame: Rect,
+        ignored: Rect,
+        x: Float,
+        y: Float,
+        full: Rect = ignored,
+        isRtl: Boolean = false,
+    ): String? {
+        val px = scale.toFloat()
+        fun Rect.toPx() = Rect(left * px, top * px, right * px, bottom * px)
+        val root = UIView()
+        root.setPointFrame(0.0, 0.0, 400.0, 400.0)
+        val button = IdentifiableButtonView()
+        button.setPointFrame(
+            frame.left.toDouble(), frame.top.toDouble(), frame.width.toDouble(), frame.height.toDouble(),
+        )
+        button.setAccessibilityTraits(UIAccessibilityTraitButton)
+        button.accessibilityIdentifier = "tapped"
+        root.addSubview(button)
+        val claims = AutocaptureClaims()
+        claims.ignored[IgnoredBoundsKey(root)] = ignoredRegion(ignored.toPx(), full.toPx(), isRtl)
+        return resolveIosElement(root, claims, Offset(x * px, y * px))?.identifier
+    }
+
+    /**
+     * Compose grows a small clickable's touch target, and the frame it publishes, to 48dp, so a tap can
+     * reach an ignored element without landing in the bounds [autographIgnore] registered.
+     */
+    @Test
+    fun resolveIosElementReturnsNullInTheGrownTouchTargetOfAnIgnoredElement() {
+        val ignored = Rect(100f, 100f, 300f, 120f)
+        val frame = Rect(100f, 86f, 300f, 134f)
+
+        assertNull(targetWithIgnored(frame, ignored, x = 200f, y = 110f), "on the element")
+        assertNull(targetWithIgnored(frame, ignored, x = 200f, y = 88f), "above it")
+        assertNull(targetWithIgnored(frame, ignored, x = 200f, y = 132f), "below it")
+    }
+
+    /** Measured on device for 20dp rows without spacing: the next row's frame cuts into this one's bounds. */
+    @Test
+    fun resolveIosElementReturnsNullInAGrownTouchTargetTheNextRowHasTrimmed() {
+        assertNull(targetWithIgnored(Rect(100f, 86f, 300f, 106f), Rect(100f, 100f, 300f, 120f), x = 200f, y = 90f))
+    }
+
+    @Test
+    fun resolveIosElementReturnsNullInAGrownTouchTargetTrimmedAbove() {
+        assertNull(targetWithIgnored(Rect(100f, 95f, 300f, 134f), Rect(100f, 100f, 300f, 120f), x = 200f, y = 130f))
+    }
+
+    /** Later siblings in a right-to-left row are on the left, so the trimmed edge is the left one. */
+    @Test
+    fun resolveIosElementReturnsNullInAGrownTouchTargetTrimmedInARightToLeftRow() {
+        val ignored = Rect(100f, 100f, 120f, 148f)
+        val frame = Rect(114f, 100f, 134f, 148f)
+
+        assertNull(targetWithIgnored(frame, ignored, x = 130f, y = 124f, isRtl = true))
+    }
+
+    /** The small clickable is a descendant, at the corner of a larger ignored subtree. */
+    @Test
+    fun resolveIosElementReturnsNullInTheGrownTouchTargetOfAnIgnoredDescendant() {
+        assertNull(targetWithIgnored(Rect(86f, 86f, 134f, 134f), Rect(100f, 100f, 300f, 300f), x = 90f, y = 90f))
+    }
+
+    /** Half scrolled out at the top: the centre the frame grew around is in the hidden part. */
+    @Test
+    fun resolveIosElementReturnsNullInTheGrownTouchTargetOfAPartlyHiddenIgnoredElement() {
+        assertNull(
+            targetWithIgnored(
+                frame = Rect(100f, 100f, 300f, 119f),
+                ignored = Rect(100f, 100f, 300f, 105f),
+                full = Rect(100f, 85f, 300f, 105f),
+                x = 200f,
+                y = 112f,
+            ),
+        )
+    }
+
+    /** The controls: frames that no growth from inside the ignored bounds explains. */
+    @Test
+    fun resolveIosElementReportsAnElementBesideOrAroundAnIgnoredOne() {
+        val ignored = Rect(100f, 100f, 300f, 120f)
+
+        fun assertReported(frame: Rect, x: Float, y: Float, message: String) =
+            assertEquals("tapped", targetWithIgnored(frame, ignored, x, y), message)
+
+        assertReported(Rect(100f, 106f, 300f, 154f), x = 200f, y = 130f, "the small row right below it")
+        assertReported(Rect(100f, 106f, 300f, 126f), x = 200f, y = 123f, "the same row, trimmed by the next one")
+        assertReported(Rect(100f, 66f, 300f, 86f), x = 200f, y = 80f, "the small row right above it")
+        assertReported(Rect(80f, 86f, 320f, 134f), x = 90f, y = 110f, "a wider row around it")
+        assertReported(Rect(100f, 80f, 300f, 140f), x = 200f, y = 130f, "a taller card around it")
+    }
+
+    /**
+     * The price of leaving a doubtful tap out, which the README lists: each of these frames is also what an
+     * ignored clickable would publish. Not a goal, so a rule that can tell them apart may change this.
+     */
+    @Test
+    fun resolveIosElementLeavesOutASmallClickableCentredOnIgnoredContent() {
+        assertNull(
+            targetWithIgnored(Rect(100f, 100f, 148f, 148f), Rect(114f, 114f, 134f, 134f), x = 104f, y = 124f),
+            "an icon button around an ignored icon",
+        )
+        assertNull(
+            targetWithIgnored(Rect(50f, 100f, 350f, 148f), Rect(50f, 114f, 350f, 134f), x = 200f, y = 104f),
+            "a wide row around ignored content that fills its width",
+        )
+        assertNull(
+            targetWithIgnored(Rect(100f, 40f, 148f, 88f), Rect(0f, 60f, 400f, 80f), x = 120f, y = 45f),
+            "a button floating over an ignored row",
+        )
+    }
+
+    /** An ignored row that has scrolled under a toolbar must not silence the toolbar's buttons. */
+    @Test
+    fun resolveIosElementReportsAnElementOverTheHiddenPartOfAnIgnoredOne() {
+        val target = targetWithIgnored(
+            frame = Rect(100f, 40f, 148f, 88f),
+            ignored = Rect(0f, 100f, 400f, 105f),
+            full = Rect(0f, 25f, 400f, 105f),
+            x = 120f,
+            y = 60f,
+        )
+
+        assertEquals("tapped", target)
+    }
+
+    /**
+     * The same with the toolbar's button reaching into the visible part. It fits in the whole ignored list,
+     * but reaches further past the visible part than the frame of anything in the list can.
+     */
+    @Test
+    fun resolveIosElementReportsAnElementReachingFromTheHiddenPartOfAnIgnoredOneIntoTheVisible() {
+        val target = targetWithIgnored(
+            frame = Rect(100f, 0f, 200f, 80f),
+            ignored = Rect(0f, 64f, 400f, 100f),
+            full = Rect(0f, -300f, 400f, 100f),
+            x = 150f,
+            y = 20f,
+        )
+
+        assertEquals("tapped", target)
+    }
+
+    /**
+     * Frames measured on Compose Multiplatform 1.12.1 for ignored elements partly cut off by a 40dp clip. They
+     * reach up to 40dp past it at the bottom, not the 24dp that half the minimum would give.
+     */
+    @Test
+    fun resolveIosElementReturnsNullPastTheClipOfAPartlyHiddenIgnoredElement() {
+        fun assertLeftOut(frame: Rect, visible: Rect, full: Rect, x: Float, y: Float, message: String) =
+            assertNull(targetWithIgnored(frame, visible, x, y, full), message)
+
+        fun column(
+            frame: ClosedFloatingPointRange<Float>,
+            visible: ClosedFloatingPointRange<Float>,
+            full: ClosedFloatingPointRange<Float>,
+            message: String,
+        ) {
+            fun ClosedFloatingPointRange<Float>.rect() = Rect(16f, start, 116f, endInclusive)
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), 66f, frame.start + 1f, "$message, first edge")
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), 66f, frame.endInclusive - 1f, "$message, last edge")
+        }
+
+        fun row(
+            frame: ClosedFloatingPointRange<Float>,
+            visible: ClosedFloatingPointRange<Float>,
+            full: ClosedFloatingPointRange<Float>,
+            message: String,
+        ) {
+            fun ClosedFloatingPointRange<Float>.rect() = Rect(start, 564f, endInclusive, 620f)
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), frame.start + 1f, 590f, "$message, first edge")
+            assertLeftOut(frame.rect(), visible.rect(), full.rect(), frame.endInclusive - 1f, 590f, "$message, last edge")
+        }
+
+        column(304f..350f, 328f..336f, 316f..336f, "20dp, cut off at the top")
+        column(346f..394f, 360f..368f, 360f..380f, "20dp, cut off at the bottom")
+        column(304f..348f, 328f..348f, 268f..348f, "80dp, cut off at the top")
+        column(472f..520f, 472f..492f, 472f..672f, "200dp, cut off at the bottom")
+        column(484f..532f, 488f..492f, 488f..528f, "40dp, cut off at the bottom")
+        column(428f..460f, 452f..456f, 416f..456f, "40dp, cut off at the top")
+        row(22f..68f, 46f..54f, 34f..54f, "20dp, cut off at the start")
+        row(164f..212f, 178f..186f, 178f..198f, "20dp, cut off at the end")
+        row(266f..314f, 266f..286f, 266f..466f, "200dp, cut off at the end")
+    }
+
+    /** A limit the README lists: nearer than the minimum to the visible part, the button could be in the list. */
+    @Test
+    fun resolveIosElementLeavesOutAnElementOverTheEdgeWhereAnIgnoredOneIsCutOff() {
+        assertNull(
+            targetWithIgnored(
+                frame = Rect(100f, 20f, 200f, 80f),
+                ignored = Rect(0f, 64f, 400f, 100f),
+                full = Rect(0f, -300f, 400f, 100f),
+                x = 150f,
+                y = 30f,
+            ),
+        )
     }
 
     @Test
     fun resolveIosElementIgnoresClaimsOutsideTheTapPosition() {
         val (root, position) = buildRootWithButton()
         val claims = AutocaptureClaims()
-        claims.ignored[IgnoredBoundsKey(root)] = Rect(500f, 500f, 600f, 600f)
+        claims.ignored[IgnoredBoundsKey(root)] = ignoredRegion(Rect(500f, 500f, 600f, 600f))
 
         val result = resolveIosElement(root, claims, position)
 
