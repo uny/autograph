@@ -238,9 +238,9 @@ internal data class IgnoredRegion(
         visibleEnd: Float,
         minimum: Float,
     ): Boolean {
-        // Compose lets a touch target reach half the minimum past a clip and no further, and growth from
-        // inside the subtree is no more than that either. What reaches further is not from this subtree.
-        val reach = minimum / 2 + ROUNDING_PX
+        // A clickable that is partly visible and smaller than the minimum ends less than the minimum past the
+        // visible part once grown. What reaches further is not from this subtree.
+        val reach = minimum + ROUNDING_PX
         if (start < visibleStart - reach || end > visibleEnd + reach) return false
         val full = (fullStart - ROUNDING_PX)..(fullEnd + ROUNDING_PX)
         if (start in full && end in full) return true

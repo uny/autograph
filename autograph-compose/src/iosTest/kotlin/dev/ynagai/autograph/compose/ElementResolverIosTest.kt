@@ -643,7 +643,21 @@ class ElementResolverIosTest {
         assertEquals("tapped", target)
     }
 
-    /** Compose lets a touch target reach half the minimum past a clip, and publishes the frame with it. */
+    /** Measured on Compose Multiplatform 1.12.1: a 20dp element cut off at the bottom publishes 26dp past the clip. */
+    @Test
+    fun resolveIosElementReturnsNullInTheGrownTouchTargetOfAnIgnoredElementCutOffAtTheBottom() {
+        assertNull(
+            targetWithIgnored(
+                frame = Rect(120f, 346f, 220f, 394f),
+                ignored = Rect(120f, 360f, 220f, 368f),
+                full = Rect(120f, 360f, 220f, 380f),
+                x = 170f,
+                y = 378f,
+            ),
+        )
+    }
+
+    /** A large element cut off at the top publishes 24dp past the clip. */
     @Test
     fun resolveIosElementReturnsNullPastTheClipOfAPartlyHiddenIgnoredElement() {
         assertNull(
