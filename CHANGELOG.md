@@ -17,9 +17,9 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   §5's pre-1.0 rule). Declare context with `push`, `update` and `remove` instead: push a frame when a
   surface comes on display and remove it when it leaves. Remove the frames nested in it as well. When you
   push it again, push them again too, with the new handle as their `parent`; otherwise their scope and
-  the surface's are both dropped. There is no replacement for keeping an inactive frame's position or for masking a screen. If you need one of them, open an issue. Code
-  already compiled keeps running, and Swift still sees these members, but they may change in any
-  release. This is part of settling the public API for 1.0 ([#283]).
+  the surface's are both dropped. There is no replacement for keeping an inactive frame's position or
+  for masking a screen. If you need one of them, open an issue. Code already compiled keeps running, and
+  Swift still sees these members, but they may change in any release. This is part of settling the public API for 1.0 ([#283]).
 
 ### Added
 
