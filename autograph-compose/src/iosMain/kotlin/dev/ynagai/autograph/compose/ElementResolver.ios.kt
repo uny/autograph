@@ -130,12 +130,10 @@ internal fun resolveIosElement(
     // resolves to no identifier at all and the tap drops, which is the fail-closed direction and is
     // what AUTOGRAPH_SCOPE_IDENTIFIER_PREFIX's kdoc promises.
     if (nearestClickable.isAutographScopeContainer()) return null
-    // No `label` argument: the accessibility label is never read — see accessibilityIdentifierOrNull's
-    // kdoc in autograph-uikit for why falling back to it would defeat the "never read displayed text"
-    // guarantee that Android's resolveAutocaptureTarget honors by only ever reading ContentDescription.
-    val identifier =
-        identifierFrom(testTag = nearestClickable.accessibilityIdentifierOrNull(), role = null, label = null)
-            ?: return null
+    // The accessibility label is never read, as on Android (see identifierFrom). Here it could not be
+    // even if a label were wanted: see accessibilityIdentifierOrNull's kdoc in autograph-uikit for why
+    // it would defeat the "never read displayed text" guarantee.
+    val identifier = identifierFrom(testTag = nearestClickable.accessibilityIdentifierOrNull()) ?: return null
     // Read off the SAME path the identifier came from. Deriving the scope from anywhere else — a
     // positional registry, mount order — is what lets a tap be reported against one element carrying
     // a neighbour's scope, the failure AutocaptureTarget's kdoc exists to rule out. `path` is

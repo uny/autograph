@@ -153,8 +153,9 @@ LazyColumn {
 }
 
 // Opt-in: report every tap without instrumenting each element — pass AutocaptureConfig to
-// AutographProvider. Identification prefers testTag, then role, then the accessibility label;
-// displayed text is never collected. Exclude a subtree with Modifier.autographIgnore().
+// AutographProvider. An element is identified by its own testTag, and a tap on one without a testTag
+// is not reported; displayed text, accessibility labels and roles are never collected. Exclude a
+// subtree with Modifier.autographIgnore().
 AutographProvider(tracker, autocapture = Autocapture()) {
     App()
 }
@@ -416,9 +417,12 @@ this design refuses to make ([#179](https://github.com/uny/autograph/issues/179)
 Implemented on Android (hit-testing the semantics tree via the same opt-in `RootForTest` entry
 point other autocapture SDKs use) and iOS (walking the native accessibility tree Compose
 Multiplatform bridges its semantics into — the walk lives in `autograph-uikit`'s
-`AccessibilityTree.kt`, driven by `autograph-compose`'s `ElementResolver.ios.kt`; identification
-there is `testTag`-only, since UIKit gives no way to tell an explicit label apart from Compose's
-own text-synthesized one).
+`AccessibilityTree.kt`, driven by `autograph-compose`'s `ElementResolver.ios.kt`).
+
+On both, an element is identified by its `testTag` alone. **A tap on a clickable without a `testTag`, or
+with a blank one, is not reported**, even when a clickable around it has one. Put the tag on the clickable
+element itself, for example in the `modifier` you pass to a `Button`: a tag on its parent or on the text
+inside it does not count.
 
 #### What is and isn't captured
 
@@ -429,8 +433,8 @@ table is the whole picture, because a gap here produces **no event at all** — 
 
 | Surface | Taps | Screen views |
 |:--|:--|:--|
-| Compose — Android | ✅ `AutocaptureConfig`; **inside a `Dialog` / `Popup` / `ModalBottomSheet` only with `Modifier.autographAutocaptureRoot()`, see below** | ✅ `TrackedScreen` / navigation-compose |
-| Compose — iOS | ✅ `AutocaptureConfig`; **inside a `Dialog` / `Popup` / sheet only with `Modifier.autographAutocaptureRoot()`, see below** | ✅ `TrackedScreen` / navigation-compose |
+| Compose — Android | ✅ `AutocaptureConfig` — for clickables carrying a `testTag`; **inside a `Dialog` / `Popup` / `ModalBottomSheet` only with `Modifier.autographAutocaptureRoot()`, see below** | ✅ `TrackedScreen` / navigation-compose |
+| Compose — iOS | ✅ `AutocaptureConfig` — for clickables carrying a `testTag`; **inside a `Dialog` / `Popup` / sheet only with `Modifier.autographAutocaptureRoot()`, see below** | ✅ `TrackedScreen` / navigation-compose |
 | Compose — JVM/desktop | ❌ not captured | ✅ `TrackedScreen` |
 | iOS native — UIKit | ✅ `installAutographNativeTapCapture` — for identified controls; **cell selection is not covered, see below** | ✅ `installAutographNativeScreenCapture` |
 | iOS native — SwiftUI | ❌ **not captured — instrument explicitly with [`AutographButton`](#ios-swiftui-clicks-with-autographbutton)** | ✅ [`.autographScreen`](#ios-swiftui-screens-with-autographscreen) |

@@ -8,9 +8,10 @@ import dev.ynagai.autograph.context.DEFAULT_AUTOCAPTURE_EVENT_NAME
  * [trackClick] on every element. Opt-in: omit it (the default) to only report explicitly
  * instrumented elements.
  *
- * Identification prefers `Modifier.testTag`, then the element's semantics role, then its
- * accessibility label — never its displayed text, to avoid capturing PII by default (on iOS, the
- * label step is skipped entirely; see the platform note below). Exclude a subtree entirely with
+ * An element is identified by its own `Modifier.testTag` alone — never by its displayed text, its
+ * accessibility label or its role. **A tap on an element without one is not reported**, and neither is
+ * a tap on one whose tag is blank. Put the tag on the clickable element itself: a tag on a parent or a
+ * child does not name it. Exclude a subtree entirely with
  * [autographIgnore]; attach per-element properties to an element's taps by wrapping it in
  * [AutographElementScope], on both platforms.
  *
@@ -71,11 +72,8 @@ import dev.ynagai.autograph.context.DEFAULT_AUTOCAPTURE_EVENT_NAME
  * [design notes](https://github.com/uny/autograph/blob/main/docs/design/140-overlap-ordering.md).
  *
  * Implemented on Android (via the semantics tree) and iOS (via the UIKit accessibility bridge —
- * see `ElementResolver.ios.kt`). Neither role nor the accessibility label fallback is available on
- * iOS: UIKit gives no way to tell an explicit `contentDescription`-derived label apart from one
- * Compose Multiplatform synthesizes from the element's displayed text, so honoring the "never
- * displayed text" guarantee means identification on iOS relies on `testTag` alone. One narrow
- * exception is outside this library's control: Compose Multiplatform's own UIKit bridge falls back
+ * see `ElementResolver.ios.kt`). One narrow exception to "`testTag` alone", on iOS, is outside this
+ * library's control: Compose Multiplatform's own UIKit bridge falls back
  * to an inline `LinkAnnotation.Clickable`'s developer-supplied `tag` when no `testTag` is set
  * (never to a `LinkAnnotation.Url`'s destination, which resolves to no identifier at all), so such
  * a link's `tag` can surface as the identifier too. Only elements exposing
