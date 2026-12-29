@@ -322,14 +322,12 @@ final class iosAppUITests: XCTestCase {
     }
 
     /// The ignored element is 20dp high and Compose grows its touch target to 48dp, so a tap near the
-    /// frame's top edge reaches it outside the bounds `autographIgnore` registered. The disabled button
-    /// below grows too and trims this frame's bottom, on a screen this full, into the element itself: the
-    /// shape a dense list has. So the height checked first says only that the target was grown at all.
-    /// The last tap is the control: once it is in the log, the three before it have had their chance to be.
+    /// frame's top or bottom edge reaches it outside the bounds `autographIgnore` registered. The last
+    /// tap is the control: once it is in the log, the three before it have had their chance to be.
     func testIgnoredElementIsNotCapturedInItsGrownTouchTarget() {
         let app = launchSettled()
         let ignored = app.buttons["ignored_small"]
-        XCTAssertGreaterThan(ignored.frame.height, 20, "the touch target was not grown, so this proves nothing")
+        XCTAssertGreaterThan(ignored.frame.height, 40, "the touch target was not grown, so this proves nothing")
         for dy in [0.1, 0.5, 0.9] {
             ignored.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
         }
