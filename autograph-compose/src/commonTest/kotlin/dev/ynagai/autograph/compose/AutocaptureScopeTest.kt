@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -292,6 +293,25 @@ class AutocaptureScopeTest {
         assertEquals(1, clicks, "precondition: the real pointer reaches the overflowing child")
 
         assertNull(semanticsRoot().resolveTapAt(centre))
+    }
+
+    /** The same for the part of its touch target Compose grows past the bounds of a small ignored element. */
+    @Test
+    fun anIgnoredElementIsExcludedInItsGrownTouchTarget() = runComposeUiTest {
+        var clicks = 0
+        setContent {
+            Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.testTag("small").size(20.dp).autographIgnore().clickable { clicks++ })
+            }
+        }
+        waitForIdle()
+
+        val above = centreOf("small") - Offset(0f, with(density) { 18.dp.toPx() })
+        onRoot().performTouchInput { down(above); up() }
+        waitForIdle()
+        assertEquals(1, clicks, "precondition: the real pointer reaches the grown touch target")
+
+        assertNull(semanticsRoot().resolveTapAt(above))
     }
 
     /**

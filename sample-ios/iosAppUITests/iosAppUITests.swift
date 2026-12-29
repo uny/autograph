@@ -321,6 +321,21 @@ final class iosAppUITests: XCTestCase {
         XCTAssertEqual(lastEventLabel(app), beforeTap)
     }
 
+    /// The ignored element is 20dp high and Compose grows its touch target to 48dp, so a tap near the
+    /// frame's top or bottom edge reaches it outside the bounds `autographIgnore` registered. The last
+    /// tap is the control: once it is in the log, the three before it have had their chance to be.
+    func testIgnoredElementIsNotCapturedInItsGrownTouchTarget() {
+        let app = launchSettled()
+        let ignored = app.buttons["ignored_small"]
+        XCTAssertGreaterThan(ignored.frame.height, 40, "the touch target was not grown, so this proves nothing")
+        for dy in [0.1, 0.5, 0.9] {
+            ignored.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: dy)).tap()
+        }
+        app.buttons["plain_button"].tap()
+        waitForLastEventTarget(app, "plain_button")
+        XCTAssertEqual(trackLog(app), Self.impressionBaseline + "|Element Clicked:plain_button")
+    }
+
     /// A Compose `Dialog` is a root of its own, outside the provider's observer, so a tap inside it is
     /// reported only under `Modifier.autographAutocaptureRoot()` (#210). The unobserved button is the
     /// control: it is tapped between two observed taps, and the ordered log shows nothing between

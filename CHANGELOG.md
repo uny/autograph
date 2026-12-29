@@ -27,6 +27,16 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 
 ### Fixed
 
+- **iOS: a tap beside a small `Modifier.autographIgnore()` element was recorded.** Compose grows the touch
+  target of a clickable smaller than 48dp past its bounds, but the exclusion covered only the bounds. A
+  tap in the grown part reached the ignored element and was reported as `Element Clicked` with its
+  `testTag`. Such a tap is now left out ([#361]), unless something drawn later covers the element's top or
+  start, or the element is completely scrolled out of sight. Android is not affected.
+
+  **Some taps on elements that are not ignored are no longer recorded either**, because the element's frame cannot
+  always show which one was reached: taps beside ignored content on a clickable no larger than 48dp on the side
+  where it reaches past that content, taps on a control over the edge where ignored content is cut off, and some taps on the row before an ignored one in rows smaller than 48dp. The
+  latter were recorded under the ignored row's `testTag`. The README lists the cases and what to do about them.
 - **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
   capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
   for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
@@ -2087,3 +2097,4 @@ Initial release.
 [#355]: https://github.com/uny/autograph/pull/355
 [#356]: https://github.com/uny/autograph/pull/356
 [#358]: https://github.com/uny/autograph/issues/358
+[#361]: https://github.com/uny/autograph/pull/361
