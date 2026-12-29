@@ -210,11 +210,18 @@ jobs:
           echo "No swiftpm-metadata artifacts in the publication."
 
       - name: Build Autograph.xcframework
-        run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework --stacktrace
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./gradlew :autograph-apple:assembleAutographReleaseXCFramework -Pversion="${VERSION#v}" --stacktrace
 
       # Same gate as ci.yml's swift-package job, on the slices a release would ship (#197).
       - name: Check the iOS floor against Package.swift
         run: .github/scripts/check-ios-floor.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework
+
+      - name: Check the version the framework reports
+        env:
+          VERSION: ${{ inputs.version }}
+        run: .github/scripts/check-xcframework-version.sh autograph-apple/build/XCFrameworks/release/Autograph.xcframework "${VERSION#v}"
 
       - name: Compute the binary target checksum
         env:

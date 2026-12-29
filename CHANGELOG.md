@@ -41,6 +41,11 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   - Either change on a screen covered by a `NavigationStack` push reported that screen as viewed, and a
     new name also took over the taps of the screen on top. A covered screen is now reported when it is
     shown again.
+- **iOS: `Autograph.xcframework` reports its own version** ([#356]). The published 0.14.0 framework put
+  `autograph/0.0.0-SNAPSHOT` in the envelope's `sdk` field, because the release built it without the
+  version. Releases since 0.3.0 ran the same build command. The Maven artifacts were right. **If you drop
+  development traffic by that value, you also drop real events** from iOS apps on the Swift package:
+  tell the two apart by the app's own version instead.
 
 ## [0.14.0] - 2026-12-18
 
@@ -2080,4 +2085,5 @@ Initial release.
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
 [#355]: https://github.com/uny/autograph/pull/355
+[#356]: https://github.com/uny/autograph/pull/356
 [#358]: https://github.com/uny/autograph/issues/358
