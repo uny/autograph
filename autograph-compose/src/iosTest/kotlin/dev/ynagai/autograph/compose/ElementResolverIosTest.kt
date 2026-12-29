@@ -328,8 +328,7 @@ class ElementResolverIosTest {
         // UIKit gives no way to tell an explicit contentDescription-derived label apart from one
         // Compose Multiplatform synthesizes from the element's displayed text, so falling back to
         // accessibilityLabel here would silently defeat autocapture's "never displayed text"
-        // guarantee — unlike Android's resolveAutocaptureTarget, which only ever reads the explicit
-        // SemanticsProperties.ContentDescription.
+        // guarantee. Android reads no label either (#301).
         val scale = UIScreen.mainScreen.scale
         val root = UIView()
         root.setPointFrame(0.0, 0.0, 100.0, 100.0)

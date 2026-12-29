@@ -459,21 +459,20 @@ class AutocaptureNodeTest {
     }
 
     @Test
-    fun identifierFromPrefersTestTagOverRoleOverLabel() {
-        assertEquals("tag", identifierFrom(testTag = "tag", role = "Button", label = "Share"))
-        assertEquals("Button", identifierFrom(testTag = null, role = "Button", label = "Share"))
-        assertEquals("Share", identifierFrom(testTag = null, role = null, label = "Share"))
-        assertNull(identifierFrom(testTag = null, role = null, label = null))
+    fun identifierFromTreatsABlankTestTagAsAbsent() {
+        assertNull(identifierFrom(testTag = null))
+        assertNull(identifierFrom(testTag = ""))
+        assertNull(identifierFrom(testTag = "   "))
+        // A value with content passes through byte-for-byte — surrounding whitespace is never trimmed.
+        assertEquals(" spaced tag ", identifierFrom(testTag = " spaced tag "))
     }
 
     @Test
-    fun identifierFromTreatsBlankAsAbsentAndFallsThrough() {
-        // An empty or whitespace-only value is skipped so the chain continues rather than reporting blank.
-        assertEquals("Button", identifierFrom(testTag = "", role = "Button", label = "Share"))
-        assertEquals("Button", identifierFrom(testTag = "   ", role = "Button", label = "Share"))
-        assertEquals("Share", identifierFrom(testTag = "", role = "", label = "Share"))
-        assertNull(identifierFrom(testTag = "", role = "", label = ""))
-        // A value with content passes through byte-for-byte — surrounding whitespace is never trimmed.
-        assertEquals(" spaced tag ", identifierFrom(testTag = " spaced tag ", role = null, label = null))
+    fun resolveAutocaptureTargetDropsAnUnidentifiedClickableInsteadOfNamingItsAncestor() {
+        val chain = sequenceOf(
+            AutocaptureNode(identifier = null, clickable = true, ignored = false, instrumented = false, disabled = false),
+            AutocaptureNode(identifier = "card", clickable = true, ignored = false, instrumented = false, disabled = false),
+        )
+        assertNull(resolveAutocaptureTarget(chain))
     }
 }

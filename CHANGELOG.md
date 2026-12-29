@@ -49,6 +49,17 @@ baselines this library tracks moving to 2.4 themselves. The release that raises 
   the surface's are both dropped. There is no replacement for keeping an inactive frame's position or
   for masking a screen. If you need one of them, open an issue. Code already compiled keeps running, and
   Swift still sees these members, but they may change in any release. This is part of settling the public API for 1.0 ([#283]).
+- **Android: Compose autocapture records only elements that have a `testTag`** ([#301]). Without one,
+  `target` used to be the element's role (`Button`, `Checkbox`, `Tab`, …) or its accessibility label. A
+  role is the same for every such element, and a label changes with the language and can contain user
+  data. A tap on an element whose `testTag` is missing or blank is no longer recorded, as was already the
+  case on iOS, and no setting brings the old values back.
+
+  **You will see fewer `Element Clicked` events from Android.** The ones that stop are those whose
+  `target` was a role name or an accessibility label, so a query for such values in your existing data
+  shows which taps you relied on. To keep recording one, add a `testTag` to the clickable element itself
+  (a tag on its parent, or on the text inside it, does not count), or use `trackClick`. Elements with a
+  `testTag` are recorded as before, and so is everything outside Compose autocapture on Android.
 
 ### Added
 
@@ -2136,6 +2147,7 @@ Initial release.
 [#287]: https://github.com/uny/autograph/issues/287
 [#291]: https://github.com/uny/autograph/pull/291
 [#299]: https://github.com/uny/autograph/issues/299
+[#301]: https://github.com/uny/autograph/issues/301
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
 [#345]: https://github.com/uny/autograph/issues/345

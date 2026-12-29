@@ -132,11 +132,7 @@ private fun SemanticsNode.isClickable(): Boolean = config.getOrNull(SemanticsAct
  * make a scope declared on a leaf appear to sit on the element above it.
  */
 internal fun SemanticsNode.toAutocaptureNode(): AutocaptureNode = AutocaptureNode(
-    identifier = identifierFrom(
-        testTag = config.getOrNull(SemanticsProperties.TestTag),
-        role = config.getOrNull(SemanticsProperties.Role)?.toString(),
-        label = config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull(),
-    ),
+    identifier = identifierFrom(testTag = config.getOrNull(SemanticsProperties.TestTag)),
     clickable = isClickable(),
     ignored = config.isAutocaptureIgnored(),
     instrumented = config.isAutocaptureInstrumented(),
