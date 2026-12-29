@@ -626,6 +626,37 @@ class ElementResolverIosTest {
         assertEquals("tapped", target)
     }
 
+    /**
+     * The same with the toolbar's button reaching into the visible part. It fits in the whole ignored list,
+     * but reaches further into the hidden part than the frame of anything in the list can.
+     */
+    @Test
+    fun resolveIosElementReportsAnElementReachingFromTheHiddenPartOfAnIgnoredOneIntoTheVisible() {
+        val target = targetWithIgnored(
+            frame = Rect(100f, 0f, 200f, 80f),
+            ignored = Rect(0f, 64f, 400f, 100f),
+            full = Rect(0f, -300f, 400f, 100f),
+            x = 150f,
+            y = 20f,
+        )
+
+        assertEquals("tapped", target)
+    }
+
+    /** Compose lets a touch target reach half the minimum past a clip, and publishes the frame with it. */
+    @Test
+    fun resolveIosElementReturnsNullPastTheClipOfAPartlyHiddenIgnoredElement() {
+        assertNull(
+            targetWithIgnored(
+                frame = Rect(0f, 40f, 400f, 100f),
+                ignored = Rect(0f, 64f, 400f, 100f),
+                full = Rect(0f, -300f, 400f, 100f),
+                x = 200f,
+                y = 50f,
+            ),
+        )
+    }
+
     @Test
     fun resolveIosElementIgnoresClaimsOutsideTheTapPosition() {
         val (root, position) = buildRootWithButton()

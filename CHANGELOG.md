@@ -30,7 +30,8 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
 - **iOS: a tap beside a small `Modifier.autographIgnore()` element was recorded.** Compose grows the touch
   target of a clickable smaller than 48dp past its bounds, but the exclusion covered only the bounds. A
   tap in the grown part reached the ignored element and was reported as `Element Clicked` with its
-  `testTag`. Such a tap is now left out ([#361]). Android is not affected.
+  `testTag`. Such a tap is now left out ([#361]), unless something drawn later covers the element's top or
+  start. Android is not affected.
 
   **Some taps on elements that are not ignored are no longer recorded either**, because the element's frame cannot
   always show which one was reached: taps beside ignored content on a clickable no larger than 48dp on the side

@@ -392,7 +392,7 @@ or instrument the element with `trackClick`, which `autographIgnore()` does not 
 Recorded, although the element is ignored:
 
 - A child drawn outside the ignored bounds. They are those at the modifier's place in the chain, so put
-  `autographIgnore()` before `clickable` and `padding`: after a `padding`, a tap on the padding is recorded.
+  `autographIgnore()` before `clickable` and `padding`: after a `padding`, a tap on the padding can be recorded.
 - A tap in the grown touch target of an ignored clickable smaller than 48dp, outside its bounds, if something drawn
   later covers its top or start. A list with `reverseLayout` may do this. Give such an element 48dp.
 
