@@ -74,8 +74,9 @@ type, how a declaration is deprecated and removed, and which surfaces are checke
 - **Events recorded by mistake.** What an event means is what this README and the API documentation say.
   A minor release may correct events that do not match that, which can change how many are recorded, when,
   in what order, and their `previous_screen`. The CHANGELOG says what changes in the data. The errors known
-  today are listed under [Autocapture](#autocapture) and
-  [`.autographScreen`](#ios-swiftui-screens-with-autographscreen). Changing what an event is documented to
+  today are described with the feature they affect: under [Autocapture](#autocapture), under
+  [`.autographScreen`](#ios-swiftui-screens-with-autographscreen), and, for overlapping or overhanging
+  Compose elements, in the API documentation of `AutocaptureConfig`. Changing what an event is documented to
   mean waits for a major version.
 - **The Kotlin version you need.** 1.0 needs Kotlin 2.3 or later. A minor release may raise that when a fix
   needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to 2.4.
@@ -560,6 +561,13 @@ pressed — and reported by its resource id, so the gaps follow from that rather
   framework's "this long press was handled" flag is private, and the only public proxy — press duration
   — would drop *real* clicks, because a long press on a view whose listener returns `false` does fire
   one. The element named is right; the gesture kind is not.
+- **A tap can carry another Activity's context if the screen capture is installed late**
+  ([#332](https://github.com/uny/autograph/issues/332)). When the tap capture is already installed and the
+  screen capture is added while an Activity is on screen, that Activity is not known to the screen capture
+  until it next resumes. If a second Activity is resumed beside it in the meantime, as in split screen, taps
+  in the first carry the second's screen, `screen_view_id` and `autographScope` properties. Install both
+  captures in `Application.onCreate()`, as shown [below](#native-surfaces-installing-the-captures), and this
+  does not happen.
 
 Compose content inside a View tree needs no special handling and gets none: Compose routes pointer
 input itself and never sets the View pressed state, so a tap on a `ComposeView` resolves to nothing in
