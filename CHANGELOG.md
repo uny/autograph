@@ -34,8 +34,7 @@ the `context.instrumentation` envelope is already semver-stable (see the README)
   is the ignored one, the tap is left out too: a clickable no larger than 48dp whose centre is in an ignored
   child is no longer reported when tapped beside that child. In rows smaller than 48dp without spacing,
   some taps on the row before an ignored one were recorded under the ignored row's `testTag`; they are now
-  left out, not corrected. The README lists what remains. Android is not
-  affected.
+  left out, not corrected. The README describes how the exclusion works on iOS. Android is not affected.
 - **iOS: `.autographIgnore()` excluded nothing when the app's own Kotlin framework installed the tap
   capture** ([#345]). It compiled, and taps on the content it wrapped were still captured. The same held
   for `registerAutographIgnoredView` called through a different framework than the capture. Exclusions are
