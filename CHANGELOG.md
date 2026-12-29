@@ -7,6 +7,8 @@ README's Stability section and in [ADR 0001](docs/adr/0001-public-api-evolution.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-30
+
 The first stable release. From here on, a breaking change to a stable artifact waits for 2.0.
 
 ### Stability
@@ -2032,7 +2034,8 @@ Initial release.
   ([#27]).
 - Maven Central publishing ([#31]).
 
-[Unreleased]: https://github.com/uny/autograph/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/uny/autograph/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/uny/autograph/compare/v0.14.0...v1.0.0
 [0.14.0]: https://github.com/uny/autograph/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/uny/autograph/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/uny/autograph/compare/v0.11.1...v0.12.0
@@ -2154,6 +2157,6 @@ Initial release.
 [#347]: https://github.com/uny/autograph/issues/347
 [#355]: https://github.com/uny/autograph/pull/355
 [#356]: https://github.com/uny/autograph/pull/356
-[#358]: https://github.com/uny/autograph/issues/358
 [#357]: https://github.com/uny/autograph/pull/357
+[#358]: https://github.com/uny/autograph/issues/358
 [#361]: https://github.com/uny/autograph/pull/361
