@@ -280,7 +280,8 @@ event — which is what proves the suppression is still discriminating rather th
 ## Releasing
 
 Merge a PR that dates the version's CHANGELOG heading, run the [release dry
-run](.github/workflows/release-dry-run.yml) on that commit, then push the tag `vX.Y.Z`. The tag starts
+run](.github/workflows/release-dry-run.yml) on that commit, then push the tag `vX.Y.Z`. The date has to be the
+day of the tag, and nothing checks that: if the day has passed, correct it first. The tag starts
 [`cd.yml`](.github/workflows/cd.yml), which waits for approval of the `release` environment and then
 publishes to Maven Central. **Publishing cannot be undone.**
 
@@ -295,52 +296,73 @@ First find out whether the version is on Maven Central. Look at the deployments 
 [central.sonatype.com](https://central.sonatype.com), not only at the CD log: the publish step can fail after
 Central has accepted the upload. Wait for a deployment that is still being processed.
 
-- **Not on Central:** nothing is final yet. Fix the cause and re-run the job from the Actions UI.
-- **On Central, the GitHub release has `Autograph.xcframework.zip`, and `Package.swift` at the tag names this
-  version:** only `main` is behind. Open a PR that copies `releaseVersion` and `releaseChecksum` from the tag's
-  `Package.swift`. Never replace the zip: the tag names its checksum.
-- **The same, but `Package.swift` at the tag still names the previous version:** the steps below stopped before
-  the tag moved. Do not build again. Download the zip from the release, put its checksum and the version in
-  `Package.swift` at the tag, commit, and push the tag as below.
-- **On Central, and the GitHub release or its zip is missing:** do not re-run the job, because it would publish
-  the same version again. Finish by hand, as below.
+**Not on Central:** nothing is final yet. If the cause is outside the repository, such as a secret or a runner,
+fix it and re-run the job from the Actions UI. A re-run builds the tagged commit again, so if the cause is in the
+code, merge the fix, repeat the dry run, and move the tag to the fixed commit. That starts CD again.
 
-A framework built later is fine. The checksum ties the zip to `Package.swift` only, and nothing on Maven Central
-refers to it. In a new clone on a Mac with Xcode and the Android SDK, with `gh` signed in, run this in `bash`:
+**On Central:** do not re-run the job, because it would publish the same version again. Finish by hand with the
+steps below, in this order. If they stop half way, start again from step 1: each step leaves alone what is
+already right.
+
+Work in a new clone on a Mac with Xcode and the Android SDK, with `gh` signed in, in `bash`:
 
 ```bash
 set -euo pipefail
 version=X.Y.Z
 tag="v$version"
+zip=Autograph.xcframework.zip
 git fetch origin "+refs/tags/$tag:refs/tags/$tag"
 git checkout --detach "$tag"
+gh release view "$tag" --json isDraft,assets --jq '.isDraft, .assets[].name' || true
+```
 
+**1. The zip.** Skip this step if the last command listed the zip. **Never replace a zip that is there.** A
+framework built later is fine: the checksum ties the zip to `Package.swift` only, and nothing on Maven Central
+refers to it.
+
+```bash
 out=autograph-apple/build/XCFrameworks/release
 ./gradlew :autograph-apple:assembleAutographReleaseXCFramework -Pversion="$version"
 .github/scripts/check-ios-floor.sh "$out/Autograph.xcframework"
 .github/scripts/check-xcframework-version.sh "$out/Autograph.xcframework" "$version"
-(cd "$out" && zip -qry Autograph.xcframework.zip Autograph.xcframework)
-checksum=$(swift package compute-checksum "$out/Autograph.xcframework.zip")
+(cd "$out" && zip -qry "$zip" Autograph.xcframework)
 
-sed -i '' -E "s/(private let releaseVersion = )\"[^\"]*\"/\1\"$version\"/" Package.swift
-sed -i '' -E "s/(private let releaseChecksum = )\"[^\"]*\"/\1\"$checksum\"/" Package.swift
-grep -E 'private let release(Version|Checksum)' Package.swift
-git commit -m "chore: sync Autograph binary target checksum for $tag" Package.swift
+# Only if there is no release yet:
+gh release create "$tag" --draft --verify-tag --generate-notes \
+    --notes-start-tag "$(.github/scripts/derive-release-notes-start-tag.sh "$tag")"
+
+gh release upload "$tag" "$out/$zip"
 ```
 
-Check that the two printed values are the new ones. Then upload the zip **before** you move the tag, so that the
-tag never names a file that is not there:
+**2. The release.** Publish it if it is a draft, because an app cannot download from a draft:
 
 ```bash
-# If the release already exists without the zip, run this instead:
-#   gh release upload "$tag" "$out/Autograph.xcframework.zip"
-gh release create "$tag" "$out/Autograph.xcframework.zip" --verify-tag --generate-notes \
-    --notes-start-tag "$(.github/scripts/derive-release-notes-start-tag.sh "$tag")"
-git push --force origin "HEAD:refs/tags/$tag"
+gh release edit "$tag" --draft=false
 ```
 
-**That push starts CD again. Reject the new run at the `release` environment.** CD's own push of the tag does not
-start one, because it uses the workflow's token. Last, open the PR for `main` described above.
+**3. The tag.** Make `Package.swift` at the tag name this version and the checksum of the zip on the release:
+
+```bash
+download=$(mktemp -d)
+gh release download "$tag" --pattern "$zip" --dir "$download"
+checksum=$(swift package compute-checksum "$download/$zip")
+sed -i '' -E "s/(private let releaseVersion = )\"[^\"]*\"/\1\"$version\"/" Package.swift
+sed -i '' -E "s/(private let releaseChecksum = )\"[^\"]*\"/\1\"$checksum\"/" Package.swift
+grep -F "releaseVersion = \"$version\"" Package.swift
+grep -F "releaseChecksum = \"$checksum\"" Package.swift
+if git diff --quiet -- Package.swift; then
+  echo "The tag is already right."
+else
+  git commit -m "chore: sync Autograph binary target checksum for $tag" Package.swift
+  git push --force origin "HEAD:refs/tags/$tag"
+fi
+```
+
+**A push of the tag by hand starts CD again. Reject that run at the `release` environment.** CD's own push does
+not start one, because it uses the workflow's token.
+
+**4. `main`.** Open a PR that copies `releaseVersion` and `releaseChecksum` from the tag's `Package.swift`, unless
+`main` already names a newer version.
 
 ## Reporting bugs
 

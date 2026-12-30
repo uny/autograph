@@ -77,7 +77,7 @@ all of them (§4).
 
 **The Kotlin floor is not part of any tier, `autograph-core` and `autograph-context` included.** 1.0 needs
 Kotlin 2.3 or later. A minor release may raise that when a fix needs Kotlin 2.4, or when the Compose
-Multiplatform or AGP version this library builds on moves to 2.4, and the CHANGELOG says so. A consumer on an
+Multiplatform or AGP version this library builds on moves to Kotlin 2.4, and the CHANGELOG says so. A consumer on an
 older Kotlin then cannot link the new klibs, although no declaration changed. CONTRIBUTING's "Bumping
 dependencies" explains why there is no way to publish for both.
 

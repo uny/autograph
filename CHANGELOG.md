@@ -40,7 +40,7 @@ here says what changes in the data. Changing the documented meaning itself waits
 
 **Kotlin floor.** 1.0 needs Kotlin 2.3 or later. During 1.x, a **minor** release may raise that floor
 when the library needs a newer line: a fix that needs Kotlin 2.4, or the Compose Multiplatform or AGP
-baselines this library tracks moving to 2.4 themselves. The release that raises it says so here.
+baselines this library tracks moving to Kotlin 2.4 themselves. The release that raises it says so here.
 
 ### Changed
 

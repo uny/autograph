@@ -85,7 +85,7 @@ type, how a declaration is deprecated and removed, and which surfaces are checke
   Compose elements, in the API documentation of `AutocaptureConfig`. Changing what an event is documented to
   mean waits for a major version.
 - **The Kotlin version you need.** 1.0 needs Kotlin 2.3 or later. A minor release may raise that when a fix
-  needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to 2.4.
+  needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to Kotlin 2.4.
 
 **The envelope is stable too, separately from the API.** The fields stamped under
 `context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
