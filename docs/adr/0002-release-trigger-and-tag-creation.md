@@ -254,7 +254,8 @@ Both reviewers put these first, and none of them depends on the trigger question
    exists and points at that SHA. Use `--verify-tag` only in a design that pushes the tag itself
    before creating the release — and note that point 1's shape is not settled yet.
 5. **A written manual recovery path** for "Maven published, everything else failed", produced
-   before cutover rather than during one.
+   before cutover rather than during one. CONTRIBUTING's "Releasing" has one for the current workflow;
+   A needs its own.
 6. **A merge freeze during a release run.** The fast-forward-only push is fail-closed, which is
    correct, but a Kotlin/Native build is long and `main` moves often here. Without a freeze the
    realistic failure is a long build discarded because a PR merged during it.

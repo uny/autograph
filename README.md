@@ -66,6 +66,11 @@ artifact states what that covers:
 
 For the Kotlin/Native artifacts the guarantee covers Swift source as well as binary compatibility.
 Declarations marked `@AutographInternalApi` are outside every tier and may change in a patch release.
+
+**Use one version for every `dev.ynagai.autograph` artifact, and for the Swift package if you use it too.** The
+artifacts call each other's `@AutographInternalApi` declarations, so a mix of versions can build and then
+fail at run time.
+
 [ADR 0001](docs/adr/0001-public-api-evolution.md) has the full rules: what may be added to each public
 type, how a declaration is deprecated and removed, and which surfaces are checked mechanically.
 
@@ -73,13 +78,14 @@ type, how a declaration is deprecated and removed, and which surfaces are checke
 
 - **Events recorded by mistake.** What an event means is what this README and the API documentation say.
   A minor release may correct events that do not match that, which can change how many are recorded, when,
-  in what order, and their `previous_screen`. The CHANGELOG says what changes in the data. The errors known
+  in what order, their `previous_screen`, and the screen, `screen_view_id` and scope properties they carry.
+  The CHANGELOG says what changes in the data. The errors known
   today are described with the feature they affect: under [Autocapture](#autocapture), under
   [`.autographScreen`](#ios-swiftui-screens-with-autographscreen), and, for overlapping or overhanging
   Compose elements, in the API documentation of `AutocaptureConfig`. Changing what an event is documented to
   mean waits for a major version.
 - **The Kotlin version you need.** 1.0 needs Kotlin 2.3 or later. A minor release may raise that when a fix
-  needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to 2.4.
+  needs Kotlin 2.4, or when the Compose Multiplatform or AGP version this library builds on moves to Kotlin 2.4.
 
 **The envelope is stable too, separately from the API.** The fields stamped under
 `context.instrumentation` (or wherever a given transport places it) — `event_id`, `seq`,
@@ -105,7 +111,7 @@ dashboards, data-quality checks, and schema migrations on top of it.
 | `autograph-segment` | Segment adapter. Stamps inside Segment's pipeline on both platforms, so even SDK-generated lifecycle events carry the envelope. Android: wraps `analytics-kotlin` (a `Before` plugin). iOS: bridge interface for `analytics-swift`, implemented by the `AutographSegmentSwift` reference adapter (a `.before` plugin; see below). |
 | `autograph-compose` | Compose Multiplatform instrumentation: `AutographProvider`, `TrackScreenView` / `TrackedScreen`, automatic screen tracking for navigation-compose, `Modifier.trackImpression` / `Modifier.trackClick`, `AutographScope` for screen-scoped event context, and opt-in autocapture of taps (Android and iOS). |
 | `autograph-context` | The ambient scope / screen-context stack that autocapture reads at tap time. Framework-agnostic (no Compose dependency), so native UIKit / SwiftUI / Android View surfaces can push context too. `autograph-compose` mirrors every screen declaration (`TrackedScreen`, `TrackScreenView`, `NavController.TrackScreenViews`) and `AutographScope` into it for you — you only touch this module directly when instrumenting a non-Compose surface. |
-| `autograph-uikit` | iOS-only, and two mechanisms rather than one. Native (non-Compose) taps are mapped to an element through `UIView.hitTest`, which needs no accessibility state and so works in a cold process; the accessibility-tree walk in the same module is what `autograph-compose`'s iOS resolver uses for Compose Multiplatform. `installAutographNativeTapCapture`, `installAutographNativeScreenCapture`, and the tap opt-outs `registerAutographIgnoredView` / `registerAutographIgnoredBounds` are supported public API. The rest of the module is `@AutographInternalApi` — don't depend on it directly. |
+| `autograph-uikit` | iOS-only, and two mechanisms rather than one. Native (non-Compose) taps are mapped to an element through `UIView.hitTest`, which needs no accessibility state and so works in a cold process; the accessibility-tree walk in the same module is what `autograph-compose`'s iOS resolver uses for Compose Multiplatform. Supported public API: `installAutographNativeTapCapture`, `installAutographNativeScreenCapture` and its `defaultScreenName`, the tap opt-outs `registerAutographIgnoredView` / `registerAutographIgnoredBounds`, the captures the SwiftUI products take (`AutographScreenCapture`, `AutographElementCapture`), and the objects these return. The rest of the module is `@AutographInternalApi` — don't depend on it directly. |
 | `autograph-android` | Android-only, and the non-Compose half of an Android app: Compose content on Android is served by `autograph-compose`, not by this. Two mechanisms. `installAutographNativeScreenCapture` auto-emits `Screen Viewed` from `Activity` / `Fragment` lifecycle; `installAutographNativeTapCapture` reports taps on View/XML content, naming the view that actually received the touch by its resource id, with `View.isAutographIgnored` as its opt-out. Both are opt-in, and a hybrid app runs them beside the Compose pipeline — see [What is and isn't captured](#what-is-and-isnt-captured) for what tap capture does not reach. |
 | `autograph-test` | `InMemoryTestTransport` and `assert*` helpers for unit-testing your own instrumentation, with no real transport or network involved (see [Testing](#testing) below). |
 | `autograph-schema` | Generates typed `Tracker.track<EventName>(...)` extension functions from a JSON Schema tracking-plan document, as a compile-time alternative to `EventValidator` (see [Typed event schemas](#typed-event-schemas) below). |
@@ -571,7 +577,7 @@ pressed — and reported by its resource id, so the gaps follow from that rather
   until it next resumes. If a second Activity is resumed beside it in the meantime, as in split screen, taps
   in the first carry the second's screen, `screen_view_id` and `autographScope` properties. Install both
   captures in `Application.onCreate()`, as shown [below](#native-surfaces-installing-the-captures), and this
-  does not happen.
+  does not happen. A later 1.x release may correct it, which changes the context those taps carry.
 
 Compose content inside a View tree needs no special handling and gets none: Compose routes pointer
 input itself and never sets the View pressed state, so a tap on a `ComposeView` resolves to nothing in
@@ -938,8 +944,8 @@ Compose content is instrumented by `AutographProvider` and needs nothing here. A
 a UIKit `UIViewController`, an Android `Activity` or `Fragment`, View/XML content — is opt-in: install
 the captures once at process start, on **one shared `ScopeStack`**. Sharing the stack is what makes a
 hybrid app coherent: a native screen becomes the `previous_screen` of the next Compose one, a tap on a
-toolbar beside a `ComposeView` carries the screen the composition declared, and app-wide context
-pushed once reaches both pipelines.
+toolbar beside a `ComposeView` carries the screen the composition declared. App-wide context does not go
+on the stack: make it a [default property](#default-properties).
 
 ```kotlin
 // Android — in Application.onCreate()

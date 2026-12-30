@@ -277,6 +277,93 @@ loop run the same script. `explicit_tracked_small` must log `Recipe Saved` and n
 `clamped_inner_host`'s lower strip must log the opposite — an `Element Clicked` with no explicit
 event — which is what proves the suppression is still discriminating rather than simply always on.
 
+## Releasing
+
+Merge a PR that dates the version's CHANGELOG heading, run the [release dry
+run](.github/workflows/release-dry-run.yml) on that commit, then push the tag `vX.Y.Z`. The date has to be the
+day of the tag, and nothing checks that: if the day has passed, correct it first. The tag starts
+[`cd.yml`](.github/workflows/cd.yml), which waits for approval of the `release` environment and then
+publishes to Maven Central. **Publishing cannot be undone.**
+
+**Approve right after you push the tag, and push it when macOS runners are available.** Until CD moves the tag,
+`Package.swift` at the new tag still names the previous release's binary, so an app that resolves the Swift
+package in that time gets the new Swift sources with the old Kotlin binary, and no error
+([ADR 0002](docs/adr/0002-release-trigger-and-tag-creation.md)).
+
+### If CD fails
+
+First find out whether the version is on Maven Central. Look at the deployments on
+[central.sonatype.com](https://central.sonatype.com), not only at the CD log: the publish step can fail after
+Central has accepted the upload. Wait for a deployment that is still being processed.
+
+**Not on Central:** nothing is final yet. If the cause is outside the repository, such as a secret or a runner,
+fix it and re-run the job from the Actions UI. A re-run builds the tagged commit again, so if the cause is in the
+code, merge the fix, repeat the dry run, and move the tag to the fixed commit. That starts CD again.
+
+**On Central:** do not re-run the job, because it would publish the same version again. Finish by hand with the
+steps below, in this order. If they stop half way, start again from step 1: each step leaves alone what is
+already right.
+
+Work in a new clone on a Mac with Xcode and the Android SDK, with `gh` signed in, in `bash`:
+
+```bash
+set -euo pipefail
+version=X.Y.Z
+tag="v$version"
+zip=Autograph.xcframework.zip
+git fetch origin "+refs/tags/$tag:refs/tags/$tag"
+git checkout --detach "$tag"
+gh release view "$tag" --json isDraft,assets --jq '.isDraft, .assets[].name' || true
+```
+
+**1. The zip.** Skip this step if the last command listed the zip. **Never replace a zip that is there.** A
+framework built later is fine: the checksum ties the zip to `Package.swift` only, and nothing on Maven Central
+refers to it.
+
+```bash
+out=autograph-apple/build/XCFrameworks/release
+./gradlew :autograph-apple:assembleAutographReleaseXCFramework -Pversion="$version"
+.github/scripts/check-ios-floor.sh "$out/Autograph.xcframework"
+.github/scripts/check-xcframework-version.sh "$out/Autograph.xcframework" "$version"
+(cd "$out" && zip -qry "$zip" Autograph.xcframework)
+
+# Only if there is no release yet:
+gh release create "$tag" --draft --verify-tag --generate-notes \
+    --notes-start-tag "$(.github/scripts/derive-release-notes-start-tag.sh "$tag")"
+
+gh release upload "$tag" "$out/$zip"
+```
+
+**2. The release.** Publish it if it is a draft, because an app cannot download from a draft:
+
+```bash
+gh release edit "$tag" --draft=false
+```
+
+**3. The tag.** Make `Package.swift` at the tag name this version and the checksum of the zip on the release:
+
+```bash
+download=$(mktemp -d)
+gh release download "$tag" --pattern "$zip" --dir "$download"
+checksum=$(swift package compute-checksum "$download/$zip")
+sed -i '' -E "s/(private let releaseVersion = )\"[^\"]*\"/\1\"$version\"/" Package.swift
+sed -i '' -E "s/(private let releaseChecksum = )\"[^\"]*\"/\1\"$checksum\"/" Package.swift
+grep -F "releaseVersion = \"$version\"" Package.swift
+grep -F "releaseChecksum = \"$checksum\"" Package.swift
+if git diff --quiet -- Package.swift; then
+  echo "The tag is already right."
+else
+  git commit -m "chore: sync Autograph binary target checksum for $tag" Package.swift
+  git push --force origin "HEAD:refs/tags/$tag"
+fi
+```
+
+**A push of the tag by hand starts CD again. Reject that run at the `release` environment.** CD's own push does
+not start one, because it uses the workflow's token.
+
+**4. `main`.** Open a PR that copies `releaseVersion` and `releaseChecksum` from the tag's `Package.swift`, unless
+`main` already names a newer version.
+
 ## Reporting bugs
 
 Open a [GitHub issue](https://github.com/uny/autograph/issues/new) with steps to

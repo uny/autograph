@@ -30,6 +30,9 @@
   they are the switches Autograph's own capture pipelines drive, the README never tells an app to
   call them, and freezing them would fix the pipelines' internals for all of 1.x. Making one public again
   is additive, so this can be revisited in any minor release if an app needs one.
+- **Amended:** 2026-12-31. §1 states when a minor release may raise the Kotlin floor, which the owner decided on
+  2026-12-06 ([#283](https://github.com/uny/autograph/issues/283)); §2h said the opposite. §1 and §4 say that all
+  artifacts are used at one version. §6 names the context an event carries among what a correction can change
 
 ## Context
 
@@ -69,7 +72,14 @@ against the next. §2c records the constraint that follows.
 
 Declarations marked `@AutographInternalApi` are outside every tier. They are `public`
 only because Kotlin's `internal` does not cross a module boundary, and may change in a
-patch release.
+patch release. The artifacts call each other's internal declarations, so an app uses one version for
+all of them (§4).
+
+**The Kotlin floor is not part of any tier, `autograph-core` and `autograph-context` included.** 1.0 needs
+Kotlin 2.3 or later. A minor release may raise that when a fix needs Kotlin 2.4, or when the Compose
+Multiplatform or AGP version this library builds on moves to Kotlin 2.4, and the CHANGELOG says so. A consumer on an
+older Kotlin then cannot link the new klibs, although no declaration changed. CONTRIBUTING's "Bumping
+dependencies" explains why there is no way to publish for both.
 
 **That marker is for machinery, never for an entry point this project tells adopters to call.**
 Until [#240](https://github.com/uny/autograph/issues/240) the four `installAutographNative*`
@@ -624,7 +634,7 @@ The manifest is part of the contract where an app names it: the product names `A
 `AutographSegmentSwift`, and the module names an app imports, `AutographUI`, `AutographSegmentSwift`
 and the umbrella `Autograph`. Three more values decide whether an app can build at all: the iOS floor
 (`platforms`), the analytics-swift range and `swift-tools-version`, which sets the oldest Xcode that
-can resolve the package. They follow §1's toolchain bound, as the Kotlin artifacts' floors do. One
+can resolve the package. They follow §1's toolchain bound, not its rule for the Kotlin floor. One
 moves within a major version only when a dependency this project does not control forces it
 (Kotlin/Native, Xcode or analytics-swift), and the CHANGELOG lists that move under its breaking
 changes. Otherwise it waits for a major release. SwiftPM does not fall back to an older release
@@ -733,6 +743,11 @@ on this contract.
   break consumers doing legitimate alignment, so the honest tool here is documentation, not
   resolution rules. Downgrading one Autograph module below another's version is unsupported.
 
+  All of this is about declarations inside a tier. An `@AutographInternalApi` declaration may change or
+  disappear in any release, and the modules call each other's. So a newer `autograph-uikit` under an older
+  `autograph-compose` can fail in the same way, in the direction Gradle does pick. 0.6.0 was such a case. That
+  is why the README tells an app to use one version for every artifact.
+
 - **A klib version-skew failure is not a build failure.** Both failing arms above compile and
   link cleanly and throw `IrLinkageError` at the first call. A CI job that builds without
   executing the affected path will not catch it, and the crash names the missing symbol rather
@@ -783,8 +798,9 @@ The tiers in §1 cover declarations. They do not promise that an event recorded 
   from `.autographScreen` stands for a screen the user is looking at. That it is recorded from SwiftUI's
   `onAppear` is the current implementation.
 - A minor release may correct events that do not match their documented meaning, even though this changes how
-  many are recorded, when, in what order, and their `previous_screen`. The CHANGELOG entry says what changes in
-  the data, so that a step in a dashboard can be explained.
+  many are recorded, when, in what order, their `previous_screen`, and the screen, `screen_view_id` and scope
+  properties they carry. The CHANGELOG entry says what changes in the data, so that a step in a dashboard can be
+  explained.
 - Changing the documented meaning itself is a breaking change, and waits for a major release.
 - A correction that needs more from one of `AutographUI`'s own protocols takes a second protocol (§2c). For an app
   that has not declared the new conformance, the fallback may be the behavior it already has, known errors
