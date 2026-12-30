@@ -296,9 +296,12 @@ First find out whether the version is on Maven Central. Look at the deployments 
 Central has accepted the upload. Wait for a deployment that is still being processed.
 
 - **Not on Central:** nothing is final yet. Fix the cause and re-run the job from the Actions UI.
-- **On Central, and the GitHub release has `Autograph.xcframework.zip`:** only `main` is behind. Open a PR that
-  copies `releaseVersion` and `releaseChecksum` from the tag's `Package.swift`. Never replace the zip: the tag
-  names its checksum.
+- **On Central, the GitHub release has `Autograph.xcframework.zip`, and `Package.swift` at the tag names this
+  version:** only `main` is behind. Open a PR that copies `releaseVersion` and `releaseChecksum` from the tag's
+  `Package.swift`. Never replace the zip: the tag names its checksum.
+- **The same, but `Package.swift` at the tag still names the previous version:** the steps below stopped before
+  the tag moved. Do not build again. Download the zip from the release, put its checksum and the version in
+  `Package.swift` at the tag, commit, and push the tag as below.
 - **On Central, and the GitHub release or its zip is missing:** do not re-run the job, because it would publish
   the same version again. Finish by hand, as below.
 
