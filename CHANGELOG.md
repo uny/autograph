@@ -7,7 +7,7 @@ README's Stability section and in [ADR 0001](docs/adr/0001-public-api-evolution.
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-30
+## [1.0.0] - 2026-12-31
 
 The first stable release. From here on, a breaking change to a stable artifact waits for 2.0.
 
@@ -27,13 +27,16 @@ What each artifact guarantees within 1.x ([#283], [ADR 0001](docs/adr/0001-publi
   guarantee.
 - For the Kotlin/Native artifacts, the guarantee covers Swift source as well as binary
   compatibility. Declarations marked `@AutographInternalApi` are outside it.
+- Use one version for every `dev.ynagai.autograph` artifact, and for the Swift package if you use it too. The
+  artifacts call each other's `@AutographInternalApi` declarations, so a mix of versions can build and then
+  fail at run time.
 - The `context.instrumentation` envelope keeps its own guarantee, unchanged: no field is renamed or
   changes type within a major version.
 
 **Events recorded by mistake are not part of the guarantee.** A minor release may correct events that do not
-match their documented meaning, which can change how many are recorded, when, in what order, and their
-`previous_screen` (ADR 0001 §6). The entry here says what changes in the data. Changing the documented
-meaning itself waits for a major version.
+match their documented meaning, which can change how many are recorded, when, in what order, their
+`previous_screen`, and the screen, `screen_view_id` and scope properties they carry (ADR 0001 §6). The entry
+here says what changes in the data. Changing the documented meaning itself waits for a major version.
 
 **Kotlin floor.** 1.0 needs Kotlin 2.3 or later. During 1.x, a **minor** release may raise that floor
 when the library needs a newer line: a fix that needs Kotlin 2.4, or the Compose Multiplatform or AGP
@@ -59,7 +62,9 @@ baselines this library tracks moving to 2.4 themselves. The release that raises 
 
   **You will see fewer `Element Clicked` events from Android.** The ones that stop are those whose
   `target` was a role name or an accessibility label, so a query for such values in your existing data
-  shows which taps you relied on. To keep recording one, add a `testTag` to the clickable element itself
+  lists the candidates. It also finds elements whose `testTag` is the same text, such as
+  `testTag("Button")`, and those are still recorded, so check each one in your code. To keep recording a tap
+  that would stop, add a `testTag` to the clickable element itself
   (a tag on its parent, or on the text inside it, does not count), or use `trackClick`. Elements with a
   `testTag` are recorded as before, and so is everything outside Compose autocapture on Android.
 
@@ -79,6 +84,12 @@ baselines this library tracks moving to 2.4 themselves. The release that raises 
 - **The known limits of `.autographScreen(_:)` are written down** ([#358]). The README lists where a SwiftUI
   screen is recorded without being seen, or missed. ADR 0001 §6 says that a minor release may correct such
   recordings.
+- **Android: a tap can carry another Activity's context if the screen capture is installed late** ([#332]). The
+  README now lists this too, and a minor release may correct it. An app that installs both captures in
+  `Application.onCreate()` is not affected.
+- **`SeqPersistence.Chunked(n)` skips numbers at every app restart, not only after a crash** ([#351]). The
+  behavior is unchanged; the KDoc was wrong. With `n` above 1, a gap of up to `n` in `seq` at a restart is
+  not evidence of a lost event. The default, `EveryEvent`, is not affected.
 - **From 1.0 on, a deprecated API keeps compiling until the major release that removes it** ([#345]).
   ADR 0001 §5 used to raise a deprecation from `WARNING` to `ERROR` in its second minor release, which
   would have broken builds inside a major version. A deprecation will instead stay at `WARNING` for at
@@ -2153,8 +2164,10 @@ Initial release.
 [#301]: https://github.com/uny/autograph/issues/301
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#332]: https://github.com/uny/autograph/issues/332
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
+[#351]: https://github.com/uny/autograph/pull/351
 [#355]: https://github.com/uny/autograph/pull/355
 [#356]: https://github.com/uny/autograph/pull/356
 [#357]: https://github.com/uny/autograph/pull/357

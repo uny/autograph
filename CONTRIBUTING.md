@@ -277,6 +277,68 @@ loop run the same script. `explicit_tracked_small` must log `Recipe Saved` and n
 `clamped_inner_host`'s lower strip must log the opposite — an `Element Clicked` with no explicit
 event — which is what proves the suppression is still discriminating rather than simply always on.
 
+## Releasing
+
+Merge a PR that dates the version's CHANGELOG heading, run the [release dry
+run](.github/workflows/release-dry-run.yml) on that commit, then push the tag `vX.Y.Z`. The tag starts
+[`cd.yml`](.github/workflows/cd.yml), which waits for approval of the `release` environment and then
+publishes to Maven Central. **Publishing cannot be undone.**
+
+**Approve right after you push the tag, and push it when macOS runners are available.** Until CD moves the tag,
+`Package.swift` at the new tag still names the previous release's binary, so an app that resolves the Swift
+package in that time gets the new Swift sources with the old Kotlin binary, and no error
+([ADR 0002](docs/adr/0002-release-trigger-and-tag-creation.md)).
+
+### If CD fails
+
+First find out whether the version is on Maven Central. Look at the deployments on
+[central.sonatype.com](https://central.sonatype.com), not only at the CD log: the publish step can fail after
+Central has accepted the upload. Wait for a deployment that is still being processed.
+
+- **Not on Central:** nothing is final yet. Fix the cause and re-run the job from the Actions UI.
+- **On Central, and the GitHub release has `Autograph.xcframework.zip`:** only `main` is behind. Open a PR that
+  copies `releaseVersion` and `releaseChecksum` from the tag's `Package.swift`. Never replace the zip: the tag
+  names its checksum.
+- **On Central, and the GitHub release or its zip is missing:** do not re-run the job, because it would publish
+  the same version again. Finish by hand, as below.
+
+A framework built later is fine. The checksum ties the zip to `Package.swift` only, and nothing on Maven Central
+refers to it. In a new clone on a Mac with Xcode and the Android SDK, with `gh` signed in, run this in `bash`:
+
+```bash
+set -euo pipefail
+version=X.Y.Z
+tag="v$version"
+git fetch origin "+refs/tags/$tag:refs/tags/$tag"
+git checkout --detach "$tag"
+
+out=autograph-apple/build/XCFrameworks/release
+./gradlew :autograph-apple:assembleAutographReleaseXCFramework -Pversion="$version"
+.github/scripts/check-ios-floor.sh "$out/Autograph.xcframework"
+.github/scripts/check-xcframework-version.sh "$out/Autograph.xcframework" "$version"
+(cd "$out" && zip -qry Autograph.xcframework.zip Autograph.xcframework)
+checksum=$(swift package compute-checksum "$out/Autograph.xcframework.zip")
+
+sed -i '' -E "s/(private let releaseVersion = )\"[^\"]*\"/\1\"$version\"/" Package.swift
+sed -i '' -E "s/(private let releaseChecksum = )\"[^\"]*\"/\1\"$checksum\"/" Package.swift
+grep -E 'private let release(Version|Checksum)' Package.swift
+git commit -m "chore: sync Autograph binary target checksum for $tag" Package.swift
+```
+
+Check that the two printed values are the new ones. Then upload the zip **before** you move the tag, so that the
+tag never names a file that is not there:
+
+```bash
+# If the release already exists without the zip, run this instead:
+#   gh release upload "$tag" "$out/Autograph.xcframework.zip"
+gh release create "$tag" "$out/Autograph.xcframework.zip" --verify-tag --generate-notes \
+    --notes-start-tag "$(.github/scripts/derive-release-notes-start-tag.sh "$tag")"
+git push --force origin "HEAD:refs/tags/$tag"
+```
+
+**That push starts CD again. Reject the new run at the `release` environment.** CD's own push of the tag does not
+start one, because it uses the workflow's token. Last, open the PR for `main` described above.
+
 ## Reporting bugs
 
 Open a [GitHub issue](https://github.com/uny/autograph/issues/new) with steps to
