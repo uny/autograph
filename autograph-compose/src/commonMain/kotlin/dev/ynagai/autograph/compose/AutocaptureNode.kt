@@ -164,6 +164,9 @@ internal data class AutocaptureTarget(
  * instrumented via [trackClick] and would otherwise be double-reported. [trackImpression] does not
  * set it: it reports a visibility event, never a click, so there is nothing to double-report (#158).
  *
+ * A nearest clickable with no identifier drops the tap too, on both platforms. The walk does not go on
+ * to an identified ancestor: that ancestor's `onClick` did not run, so naming it would be wrong.
+ *
  * [disabled] vetoes on the returned node only, like [instrumented] and for a measured reason.
  * `clickable(enabled = false)` publishes the click action alongside `Disabled`, so a disabled
  * element is picked as the nearest clickable and would otherwise be reported as a click that never
@@ -204,14 +207,15 @@ internal fun resolveAutocaptureTarget(chain: Sequence<AutocaptureNode>): Autocap
 }
 
 /**
- * Identifier priority: [testTag] first (explicit, stable), then [role], then [label] (a11y text).
+ * The identifier a tapped element is reported under: its [testTag], the one name the app chose for it.
  *
- * A blank value is treated as absent so it falls through the chain rather than reporting an empty
- * target (a `testTag("")` most often arrives from a template or a nil-coalesced binding, not a
- * deliberate name). Non-blank values pass through byte-for-byte — never trimmed. Mirrors the iOS
- * native decision in #79 (blank accessibility identifiers are dropped there too).
+ * Never the role or the accessibility label ([#301](https://github.com/uny/autograph/issues/301)). A
+ * role names a kind of element and a label is localized text that can carry user data, and neither can
+ * be told apart from a deliberate name once it is in `target`.
+ *
+ * A blank value counts as absent rather than reporting an empty target (a `testTag("")` most often
+ * arrives from a template or a nil-coalesced binding, not a deliberate name). A non-blank value passes
+ * through byte-for-byte — never trimmed. Mirrors the iOS native decision in #79 (blank accessibility
+ * identifiers are dropped there too).
  */
-internal fun identifierFrom(testTag: String?, role: String?, label: String?): String? =
-    testTag?.takeIf { it.isNotBlank() }
-        ?: role?.takeIf { it.isNotBlank() }
-        ?: label?.takeIf { it.isNotBlank() }
+internal fun identifierFrom(testTag: String?): String? = testTag?.takeIf { it.isNotBlank() }
