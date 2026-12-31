@@ -38,8 +38,8 @@ private let localXCFrameworkAbsolutePath = URL(fileURLWithPath: #filePath)
 // That main-side sync is a freshness fix, not an endorsement of `branch: "main"` as a way to
 // consume this package: Sources/ would come from main's HEAD while this binary target is the last
 // *released* Kotlin build, so the Swift and Kotlin halves can be out of step. Depend on a version.
-private let releaseVersion = "0.14.0"
-private let releaseChecksum = "a1bfc4fbb1b518de3f83494750e683693fdb2cb729d6f77bd0e0e7327fb32bbd"
+private let releaseVersion = "1.0.0"
+private let releaseChecksum = "d744e01685c3dd8deb659fd3f69bb8642e3c1d12cec086a3864944a394cec860"
 
 private let autographTarget: Target = FileManager.default.fileExists(atPath: localXCFrameworkAbsolutePath)
     ? .binaryTarget(name: "Autograph", path: localXCFrameworkPath)
