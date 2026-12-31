@@ -29,7 +29,9 @@ branch under test:
 3. Take a screenshot with the simulator tool, then make the six taps that `prepare` prints, in that order. Read the
    positions from that screenshot: the tool states its own tap space (721x1568 on an iPhone 17 Pro on 2026-12-31), which
    is not the pixels / 3 that `prepare` prints.
-4. `.github/scripts/ios-cold-check.sh verify`, then `.github/scripts/ios-cold-check.sh teardown`, also when `verify` failed.
+4. `.github/scripts/ios-cold-check.sh verify`.
+5. `.github/scripts/ios-cold-check.sh teardown`, always: also when `verify` failed, and when `prepare` failed or was
+   interrupted. The probe patch and the simulator stay behind otherwise, and the next `prepare` stops.
 
 What makes a run worthless:
 
