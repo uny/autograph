@@ -7,6 +7,15 @@ README's Stability section and in [ADR 0001](docs/adr/0001-public-api-evolution.
 
 ## [Unreleased]
 
+### Changed
+
+- **Built against Compose Multiplatform 1.12.2, up from 1.12.1** ([#320]). A patch release. The README's
+  requirement stays at 1.12.0 as the version to build against, but Gradle's highest-version rule resolves
+  1.12.2 for every consumer that does not ask for a newer one. A consumer that forces CMP back to an older
+  version is on an untested combination. The `compileSdk` floor does not move. The cold-device tap check
+  CONTRIBUTING requires for a CMP bump passed on 1.12.2: on a fresh iOS 26.4 simulator, verified cold on every
+  press, 6/6 taps were attributed correctly and the two explicitly tracked ones were not double-reported.
+
 ## [1.0.0] - 2026-12-31
 
 The first stable release. From here on, a breaking change to a stable artifact waits for 2.0.
@@ -2164,6 +2173,7 @@ Initial release.
 [#301]: https://github.com/uny/autograph/issues/301
 [#302]: https://github.com/uny/autograph/issues/302
 [#305]: https://github.com/uny/autograph/issues/305
+[#320]: https://github.com/uny/autograph/pull/320
 [#332]: https://github.com/uny/autograph/issues/332
 [#345]: https://github.com/uny/autograph/issues/345
 [#347]: https://github.com/uny/autograph/issues/347
