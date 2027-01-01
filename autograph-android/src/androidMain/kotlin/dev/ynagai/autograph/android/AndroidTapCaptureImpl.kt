@@ -12,6 +12,8 @@ import dev.ynagai.autograph.AutographInternalApi
 import dev.ynagai.autograph.EmptyJsonObject
 import dev.ynagai.autograph.EventKinds
 import dev.ynagai.autograph.Tracker
+import dev.ynagai.autograph.context.AmbientContext
+import dev.ynagai.autograph.context.ScopeHandle
 import dev.ynagai.autograph.context.ScopeStack
 import dev.ynagai.autograph.withEventMetadata
 
@@ -147,8 +149,7 @@ internal class AndroidTapCapture(
                     // Resolved from the surface the tap landed in when one has claimed it, so that
                     // only that surface's lineage attributes the tap: the screen its host names, a
                     // mask it raised itself — never a sibling surface's, whatever was pushed last.
-                    // Ambient when nothing has claimed the view tree, which is the pre-#216 answer.
-                    val context = resolution.origin?.let(scopeStack::current) ?: scopeStack.current()
+                    val context = resolution.origin?.let(scopeStack::current) ?: unclaimedContext(window)
                     tracker.track(
                         eventName,
                         context.enrich(EmptyJsonObject).withEventMetadata(EventKinds.CLICK, screenViewId = context.screenViewId),
@@ -168,6 +169,28 @@ internal class AndroidTapCapture(
         }
         return false
     }
+
+    /**
+     * The context of a tap in a view tree no surface has claimed.
+     *
+     * Ambient, unless a screen capture runs on this stack and has not seen [window]'s Activity: one
+     * installed after that Activity resumed knows it only from its next resume. Every surface's frame
+     * on the stack is then some *other* Activity's, and the ambient answer would lend this tap the
+     * screen, visit and scope of whichever is resumed beside it (#332). What the app pushed under no
+     * surface still applies, as it does to every tap.
+     *
+     * Not decided by the missing claim alone: an Activity that has no decor yet at its first resume
+     * (it sets its content later) is unclaimed until the next one, but its frame is on the stack, so
+     * the ambient answer is still its own.
+     */
+    private fun unclaimedContext(window: Window): AmbientContext =
+        if (RunningScreenCaptures.haveNotSeen(window, scopeStack)) scopeStack.current(noSurface) else scopeStack.current()
+
+    /**
+     * An origin inside no surface of [scopeStack]: a frame of a stack of its own, so it has no lineage
+     * there, and resolving from it leaves exactly the frames that are under no surface.
+     */
+    private val noSurface: ScopeHandle = ScopeStack().push()
 
     /** Stops reporting and retires every wrapper this capture installed. Idempotent. */
     fun tearDown() {

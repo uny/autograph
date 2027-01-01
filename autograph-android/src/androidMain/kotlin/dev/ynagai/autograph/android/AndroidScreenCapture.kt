@@ -193,8 +193,10 @@ import dev.ynagai.autograph.context.ScopeStack
  * There is no public API to enumerate already-resumed Activities, so a screen already on display when
  * this is called is not reported until its next transition — it is picked up there, including when
  * its `onCreate` was missed entirely, at the cost of a frame position claimed later than usual (a
- * weaker mask, never a missing capture). Install from `Application.onCreate()` — no Activity exists
- * yet, so nothing is missed and every position is claimed at the right moment.
+ * weaker mask, never a missing capture). Until then a native tap in it carries no screen and no
+ * scope from any surface, only what the app pushed onto [scopeStack] itself. Install from
+ * `Application.onCreate()` — no Activity exists yet, so nothing is missed and every position is
+ * claimed at the right moment.
  *
  * ## Threading
  *
