@@ -16,6 +16,20 @@ README's Stability section and in [ADR 0001](docs/adr/0001-public-api-evolution.
   CONTRIBUTING requires for a CMP bump passed on 1.12.2: on a fresh iOS 26.4 simulator, verified cold on every
   press, 6/6 taps were attributed correctly and the two explicitly tracked ones were not double-reported.
 
+### Fixed
+
+- **Android: a native tap could carry another Activity's context if the screen capture was installed late**
+  ([#332]). This needs all of: the tap capture already installed, `installAutographNativeScreenCapture` called
+  on the same `ScopeStack` while an Activity was on screen, a second Activity resumed beside it (as in split
+  screen), and a tap in the first before it resumed again. An app that installs both captures in
+  `Application.onCreate()` records what it did before.
+
+  What changes in the data, for those taps only: they no longer carry the second Activity's `screen`,
+  `section`, `screen_view_id` or `autographScope` properties. They carry what the app declared outside any
+  captured surface, such as a frame it pushed by hand or a `TrackedScreen` in the first Activity, which the
+  second Activity could previously override or hide. Without such a declaration they have no screen. From the
+  first Activity's next resume its taps carry its own context, as before.
+
 ## [1.0.0] - 2026-12-31
 
 The first stable release. From here on, a breaking change to a stable artifact waits for 2.0.

@@ -91,6 +91,9 @@ class OwnComposeActivity : FragmentActivity() {
     }
 }
 
+/** An Activity with no content of its own, resumed beside another one. */
+class BesideActivity : FragmentActivity()
+
 /** Two sibling providers in ONE ComposeView, each declaring a screen around an interop button. */
 class SiblingProvidersFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -421,6 +424,22 @@ class ComposeTapOriginTest {
     }
 
     @Test
+    fun aNativeTapInAnActivityTheScreenCaptureHasNotSeenCarriesItsCompositionsScreen() {
+        // The screen capture is installed after the Activity resumed, and a second Activity resumes
+        // beside it. Its surface must not attribute the tap (#332); the TrackedScreen composed in the
+        // tapped Activity, under no surface yet, still does.
+        nativeTaps = installAutographNativeTapCapture(RuntimeEnvironment.getApplication(), tracker, scopeStack)
+        val activity = launch(install = false)
+        installScreenCapture()
+        Robolectric.buildActivity(BesideActivity::class.java).setup()
+        idle()
+        assertEquals("the one beside it is ambiently innermost", "BesideActivity", scopeStack.current().screen)
+
+        nativeTap(activity, activity.chrome)
+        assertEquals("Main", taps.single().second["screen"]?.jsonPrimitive?.content)
+    }
+
+    @Test
     fun aFrameTheAppPushedByHandReachesEveryTapWhileTheNativeCaptureIsInstalled() {
         // A frame pushed through the public API — an experiment scope at startup — is under no
         // boundary, so every origin sees it. Dropping it once the capture claims the view tree would
@@ -475,6 +494,11 @@ class ComposeTapOriginTest {
     private lateinit var controller: org.robolectric.android.controller.ActivityController<OwnComposeActivity>
 
     private fun installCaptures() {
+        installScreenCapture()
+        nativeTaps = installAutographNativeTapCapture(RuntimeEnvironment.getApplication(), tracker, scopeStack)
+    }
+
+    private fun installScreenCapture() {
         screens = installAutographNativeScreenCapture(
             application = RuntimeEnvironment.getApplication(),
             tracker = tracker,
@@ -482,7 +506,6 @@ class ComposeTapOriginTest {
             activityScreenName = { it.javaClass.simpleName },
             fragmentScreenName = { it.javaClass.simpleName },
         )
-        nativeTaps = installAutographNativeTapCapture(RuntimeEnvironment.getApplication(), tracker, scopeStack)
     }
 
     private fun launch(install: Boolean = true): OwnComposeActivity {

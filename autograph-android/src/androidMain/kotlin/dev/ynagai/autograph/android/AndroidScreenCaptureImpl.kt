@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -114,7 +115,15 @@ internal class AndroidScreenCapture(
 
     init {
         SurfaceScopes.addListener(onScopeDeclared)
+        RunningScreenCaptures.add(this)
     }
+
+    /** Whether this capture feeds [stack]. */
+    fun runsOn(stack: ScopeStack): Boolean = stack === scopeStack
+
+    /** Whether [window] belongs to an Activity this capture has a frame for, on display or not. */
+    fun hasSeen(window: Window): Boolean =
+        activityStates.keys.any { runCatching { it.window }.getOrNull() === window }
 
     private fun stateOf(owner: Any): SurfaceState? = when (owner) {
         is Activity -> activityStates[owner]
@@ -1058,6 +1067,7 @@ internal class AndroidScreenCapture(
     fun tearDown() {
         active = false
         SurfaceScopes.removeListener(onScopeDeclared)
+        RunningScreenCaptures.remove(this)
         handler.removeCallbacksAndMessages(null)
         activityStates.forEach { (activity, state) -> release(state, activity.decorView()) }
         activityStates.clear()
@@ -1156,5 +1166,28 @@ internal class AndroidScreenCapture(
 
         /** The key of the token in an Activity's saved state, and of the scratch entry [identityOf] reads. */
         private const val IDENTITY_KEY = "dev.ynagai.autograph.android.identity"
+    }
+}
+
+/**
+ * The screen captures currently installed, for the native tap capture to ask whether an Activity
+ * without a claim is one they have yet to see; the two captures are installed separately and share
+ * only a [ScopeStack]. Main-thread-confined, like both.
+ */
+internal object RunningScreenCaptures {
+    private val captures = ArrayList<AndroidScreenCapture>()
+
+    fun add(capture: AndroidScreenCapture) {
+        captures += capture
+    }
+
+    fun remove(capture: AndroidScreenCapture) {
+        captures -= capture
+    }
+
+    /** Whether a capture runs on [stack] and none of those that do has seen [window]'s Activity. */
+    fun haveNotSeen(window: Window, stack: ScopeStack): Boolean {
+        val running = captures.filter { it.runsOn(stack) }
+        return running.isNotEmpty() && running.none { it.hasSeen(window) }
     }
 }

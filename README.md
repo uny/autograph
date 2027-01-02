@@ -571,13 +571,13 @@ pressed — and reported by its resource id, so the gaps follow from that rather
   framework's "this long press was handled" flag is private, and the only public proxy — press duration
   — would drop *real* clicks, because a long press on a view whose listener returns `false` does fire
   one. The element named is right; the gesture kind is not.
-- **A tap can carry another Activity's context if the screen capture is installed late**
+- **A tap carries no captured screen until the next resume if the screen capture is installed late**
   ([#332](https://github.com/uny/autograph/issues/332)). When the tap capture is already installed and the
   screen capture is added while an Activity is on screen, that Activity is not known to the screen capture
-  until it next resumes. If a second Activity is resumed beside it in the meantime, as in split screen, taps
-  in the first carry the second's screen, `screen_view_id` and `autographScope` properties. Install both
-  captures in `Application.onCreate()`, as shown [below](#native-surfaces-installing-the-captures), and this
-  does not happen. A later 1.x release may correct it, which changes the context those taps carry.
+  until it next resumes. Until then, native taps in it carry only what is declared outside any captured
+  surface: a frame the app pushed onto the `ScopeStack`, or a `TrackedScreen` in that Activity. Up to 1.0.0 they could carry the screen, `screen_view_id` and `autographScope` properties of a second
+  Activity resumed beside it, as in split screen. Install both captures in `Application.onCreate()`, as shown
+  [below](#native-surfaces-installing-the-captures), and neither happens.
 
 Compose content inside a View tree needs no special handling and gets none: Compose routes pointer
 input itself and never sets the View pressed state, so a tap on a `ComposeView` resolves to nothing in

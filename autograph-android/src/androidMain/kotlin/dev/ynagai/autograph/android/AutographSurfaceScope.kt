@@ -56,7 +56,8 @@ import java.lang.ref.WeakReference
  * The scope lives on the capture's frame for the fragment, so it takes effect only while
  * [installAutographNativeScreenCapture] runs on the same [scopeStack]. Without it, nothing is
  * attributed to the fragment and the scope is simply absent — never app-wide. A capture installed
- * later picks the declaration up at the fragment's next resume.
+ * later picks the declaration up at the fragment's next resume, and no other surface's scope reaches
+ * the fragment's taps before that.
  *
  * Values are strings, as the same shape is meant for iOS, where a Swift caller cannot build a
  * `JsonObject`. Main thread only, like the lifecycle it is bound to.
