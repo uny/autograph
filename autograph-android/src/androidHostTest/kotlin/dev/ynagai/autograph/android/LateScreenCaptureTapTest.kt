@@ -118,7 +118,8 @@ class LateScreenCaptureTapTest {
         installScreenCapture()
         val first = start(FirstActivity::class.java)
         installScreenCapture()
-        startSecond()
+        // Without the claim, so the tap asks the captures (see the test below).
+        first.get().window.decorView.autographScopeOwner = null
 
         assertCarries(tapIn(first), screen = "FirstActivity", variant = null)
     }
@@ -136,13 +137,22 @@ class LateScreenCaptureTapTest {
     }
 
     @Test
-    fun aCaptureOnAnotherStackOrAlreadyUninstalledLeavesTheAmbientAnswer() {
+    fun aCaptureOnAnotherStackLeavesTheAmbientAnswer() {
         val first = start(FirstActivity::class.java)
         installScreenCapture(ScopeStack())
-        installScreenCapture().uninstall()
-        scopeStack.push(screen = "Manual")
+        // A surface's frame, which only the ambient answer includes.
+        scopeStack.pushSurface(screen = "Ambient")
 
-        assertEquals("Manual", tapIn(first).string("screen"))
+        assertEquals("Ambient", tapIn(first).string("screen"))
+    }
+
+    @Test
+    fun anUninstalledCaptureLeavesTheAmbientAnswer() {
+        val first = start(FirstActivity::class.java)
+        installScreenCapture().uninstall()
+        scopeStack.pushSurface(screen = "Ambient")
+
+        assertEquals("Ambient", tapIn(first).string("screen"))
     }
 
     // --- helpers ----------------------------------------------------------------------------------

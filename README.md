@@ -571,11 +571,11 @@ pressed — and reported by its resource id, so the gaps follow from that rather
   framework's "this long press was handled" flag is private, and the only public proxy — press duration
   — would drop *real* clicks, because a long press on a view whose listener returns `false` does fire
   one. The element named is right; the gesture kind is not.
-- **A tap carries no screen until the next resume if the screen capture is installed late**
+- **A tap carries no captured screen until the next resume if the screen capture is installed late**
   ([#332](https://github.com/uny/autograph/issues/332)). When the tap capture is already installed and the
   screen capture is added while an Activity is on screen, that Activity is not known to the screen capture
-  until it next resumes. Native taps in it carry only what the app pushed onto the `ScopeStack` itself until
-  then. Up to 1.0.0 they could carry the screen, `screen_view_id` and `autographScope` properties of a second
+  until it next resumes. Until then, native taps in it carry only what is declared outside any captured
+  surface: a frame the app pushed onto the `ScopeStack`, or a `TrackedScreen` in that Activity. Up to 1.0.0 they could carry the screen, `screen_view_id` and `autographScope` properties of a second
   Activity resumed beside it, as in split screen. Install both captures in `Application.onCreate()`, as shown
   [below](#native-surfaces-installing-the-captures), and neither happens.
 
